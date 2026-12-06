@@ -84,6 +84,11 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
   margin-bottom: 4px;
 }
 
+.cart-panel-items .cart-thumb {
+  height: min(100px, 24vw);
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .panel-bottom {
   display: grid;
   gap: 12px;

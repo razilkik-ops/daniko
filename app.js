@@ -37,6 +37,7 @@ let slide=0;
 const slideDuration=6000;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let slideProgress;
+let slideTouch;
 let lastRoute='';
 let toastTimer;
 const pendingRequests = new Map();
@@ -91,11 +92,22 @@ function navLink(id,text,active='') {
   if(['delivery','contacts'].includes(id)) return '<button class="'+cls+'" data-panel="'+id+'">'+text+'</button>';
   return '<a href="#'+id+'" class="'+cls+'"'+(id===active?' aria-current="page"':'')+'>'+text+'</a>';
 }
-function utility(name,label,action,cls='') {
-  return '<button type="button" class="icon-btn '+cls+'" aria-label="'+label+'" data-panel="'+action+'">'+icon(name)+'</button>';
-}
 function header(active) {
-  $('#site-header').innerHTML='<div class="wrap site-bar">'+headerBrand()+'<nav class="primary-nav" aria-label="Основное меню">'+nav.map(n=>navLink(...n,active)).join('')+'</nav><div class="utilities"><button class="icon-btn basket" type="button" data-panel="cart" aria-controls="panel" aria-haspopup="dialog" aria-label="Корзина, товаров: '+count()+'">'+icon('bag')+'<span class="badge">'+count()+'</span></button>'+utility('menu','Открыть меню','menu','menu-btn')+'</div></div>';
+  const links=nav.map(([id,label])=>navLink(id,label,active)).join('');
+  $('#site-header').innerHTML='<div class="wrap site-bar">'+headerBrand()+
+    '<nav class="primary-nav" aria-label="Основное меню">'+links+'</nav><div class="utilities">'+
+    '<button class="icon-btn basket" type="button" data-panel="cart" aria-controls="panel" aria-haspopup="dialog" aria-label="Корзина, товаров: '+count()+'">'+icon('bag')+'<span class="badge">'+count()+'</span></button>'+
+    '<button class="icon-btn menu-btn" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Открыть меню">'+icon('menu')+icon('close')+'</button></div></div>'+
+    '<div id="mobile-menu" class="mobile-menu" inert><div class="mobile-menu-clip"><nav class="wrap mobile-nav" aria-label="Основное меню">'+links+'</nav></div></div>';
+}
+function setMobileMenu(open){
+  const button=$('.menu-btn');
+  if(!button||button.getAttribute('aria-expanded')===String(open))return;
+  const menu=$('#mobile-menu');
+  button.setAttribute('aria-expanded',String(open));
+  button.setAttribute('aria-label',open?'Закрыть меню':'Открыть меню');
+  if(!open&&menu.contains(document.activeElement))button.focus({preventScroll:true});
+  menu.inert=!open;
 }
 function roast(level) {
   return '<span class="beans" aria-label="Интенсивность '+level+' из 5">'+Array.from({length:5},(_,i)=>'<svg class="roastbean" viewBox="0 0 18 23" aria-hidden="true"><ellipse cx="9" cy="11.5" rx="7.5" ry="10" transform="rotate(13 9 11.5)" fill="'+(i<level?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.25"/><path d="M9.8 1.8c4.3 7-5.3 11.7-.9 19.5" fill="none" stroke="'+(i<level?'var(--bean-cut,var(--cream))':'currentColor')+'" stroke-width="1.6"/></svg>').join('')+'</span>';
@@ -141,7 +153,7 @@ function selectSlide(index){
 }
 function updateSlidePlayback(focused=document.activeElement){
   if(!slideProgress||slideProgress.playState==='finished')return;
-  if(document.hidden||focused?.matches('.hero-copy-stack a'))slideProgress.pause();
+  if(document.hidden||slideTouch||focused?.matches('.hero-copy-stack a'))slideProgress.pause();
   else slideProgress.play();
 }
 function startSlideProgress(){
@@ -156,10 +168,38 @@ function startSlideProgress(){
   slideProgress=animation;
   animation.onfinish=()=>{
     if(animation!==slideProgress)return;
-    selectSlide((slide+1)%slides.length);
-    startSlideProgress();
+    stepSlide(1);
   };
   updateSlidePlayback();
+}
+function stepSlide(direction){
+  selectSlide((slide+direction+slides.length)%slides.length);
+  startSlideProgress();
+}
+function bindSlideSwipes(hero){
+  hero.addEventListener('touchstart',event=>{
+    slideTouch=event.touches.length===1?event.touches[0]:null;
+    updateSlidePlayback();
+  },{passive:true});
+  hero.addEventListener('touchend',event=>{
+    const start=slideTouch;
+    slideTouch=null;
+    const end=event.changedTouches[0];
+    if(start&&end.identifier===start.identifier&&event.cancelable){
+      const dx=end.clientX-start.clientX;
+      const dy=end.clientY-start.clientY;
+      if(Math.abs(dx)>=45&&Math.abs(dx)>Math.abs(dy)*1.4){
+        event.preventDefault();
+        stepSlide(dx<0?1:-1);
+        return;
+      }
+    }
+    updateSlidePlayback();
+  },{passive:false});
+  hero.addEventListener('touchcancel',()=>{
+    slideTouch=null;
+    updateSlidePlayback();
+  },{passive:true});
 }
 function coffeeCard(id) {
   const p=catalog[id];
@@ -234,7 +274,6 @@ function cartPanelContent(){
 }
 function dialogContent(mode) {
  if(mode==='cart')return ['Корзина',cartPanelContent()];
- if(mode==='menu')return ['Меню','<nav class="menu-list">'+nav.map(n=>navLink(...n)).join('')+'</nav>'];
  if(mode==='delivery')return ['Доставка и оплата','<p>Доставляем кофе по Беларуси. При заказе от 50 BYN доставка бесплатна.</p><div class="info-lines"><div><b>Доставка курьером</b><small>1–3 дня · стоимость для заказов до 50 BYN уточняется при подтверждении.</small></div><div><b>Самовывоз</b><small>Бесплатно · адрес и время согласуются при подтверждении.</small></div><div><b>Почта Беларуси</b><small>2–5 дней · укажите почтовый индекс и полный адрес.</small></div><div><b>Способы оплаты</b><small>Банковская карта, перевод по номеру или наложенный платёж.</small></div></div><a class="pill" href="#catalog">Выбрать кофе</a>'];
  if(mode==='about')return ['О нас',aboutStory+'<p>Мы отбираем зелёное зерно, обжариваем его небольшими партиями и сразу охлаждаем. Затем герметично упаковываем кофе, чтобы сохранить аромат.</p><a class="pill" href="#catalog">Познакомиться с купажами</a>'];
  return ['Контакты','<p>Вопрос о кофе или заказе?</p><form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>'+(phpStore?'':'<p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p>')+'<button class="pill" type="submit">'+(phpStore?'Отправить обращение':'Сохранить обращение')+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
@@ -282,6 +321,8 @@ function renderRoute(){
  const copyStack=$('.hero-copy-stack');
  copyStack?.addEventListener('focusin',event=>updateSlidePlayback(event.target));
  copyStack?.addEventListener('focusout',event=>updateSlidePlayback(event.relatedTarget));
+ slideTouch=null;
+ if(copyStack&&slides.length>1)bindSlideSwipes(copyStack.closest('.hero'));
  startSlideProgress();
  const target=['catalog','about','process'].includes(route)?document.getElementById(route):null;
  if(target)target.scrollIntoView({behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});
@@ -304,6 +345,8 @@ function refreshPhoto(n){
 }
 document.addEventListener('click',e=>{
  const button=e.target.closest('button,a');
+ if(button?.matches('.menu-btn')){setMobileMenu(button.getAttribute('aria-expanded')!=='true');return;}
+ if(button||!e.target.closest('#site-header'))setMobileMenu(false);
  if(!button){if(e.target===panel){const r=panel.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel();}return;}
  const d=button.dataset;
  if(button.matches('a[href^="#"]')){
@@ -409,6 +452,12 @@ document.addEventListener('submit',async e=>{
  cart=[];updateCart();draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};location.hash='order/'+order.id;
 });
 window.addEventListener('hashchange',renderRoute);
+matchMedia('(max-width: 850px)').addEventListener('change',event=>{
+ if(!event.matches)setMobileMenu(false);
+});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape')setMobileMenu(false);
+});
 document.addEventListener('visibilitychange',()=>updateSlidePlayback());
 window.addEventListener('storage',e=>{if(e.key==='daniko.cart'){cart=loadCart();header(activeRoute().startsWith('coffee/')?'catalog':activeRoute());if(activeRoute()==='checkout')main.innerHTML=checkout();refreshCartPanel();}});
 startStore();

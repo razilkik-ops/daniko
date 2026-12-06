@@ -2,12 +2,9 @@
 
 const $ = selector => document.querySelector(selector);
 const assets = name => 'assets/' + name;
-const catalog = {
-  classic: {name:'Classic', note:'Сбалансированный и универсальный', card:'Сбалансированный<br>и универсальный', price:3900, roast:3, roastName:'Средняя обжарка', blend:['80% арабика','20% робуста'], taste:[['chocolate','Шоколад'],['nut','Орех'],['flower','Карамель']], desc:'Классический бленд из 80% арабики и 20% робусты. Мягкий вкус с приятной плотностью, лёгкой шоколадной горчинкой и ореховыми нотами. Идеален для ежедневного удовольствия — дома, в офисе или в кофейне.'},
-  oro: {name:'Oro', note:'Мягкий и ароматный, с благородной кислинкой', card:'Мягкий и ароматный<br>с благородной кислинкой', price:4500, roast:3, roastName:'Средняя обжарка', blend:['100% арабика'], taste:[['fruit','Фрукты'],['flower','Цветочные ноты'],['chocolate','Шоколад']], desc:'Купаж из 100% арабики для тех, кто любит мягкий кофе с деликатной кислинкой. Средняя обжарка сохраняет выразительный аромат зёрен. Попробуйте его в фильтре или приготовьте эспрессо.'},
-  strong: {name:'Strong', note:'Насыщенный, крепкий, с плотным телом', card:'Насыщенный, крепкий,<br>с плотным телом', price:3900, roast:4, roastName:'Интенсивная обжарка', blend:['50% арабика','50% робуста'], taste:[['chocolate','Тёмный шоколад'],['nut','Жареный орех'],['bean','Какао']], desc:'Выразительный купаж арабики и робусты в равных пропорциях. Интенсивная обжарка подчёркивает плотное тело и долгий насыщенный вкус. Хорош в крепком эспрессо и напитках с молоком.'}
-};
-const weights = [250,500,1000];
+const phpStore = document.querySelector('meta[name="daniko-mode"]')?.content === 'php';
+let catalog = Object.create(null);
+let slides = [];
 const processSteps = [
  ['leaf','Отбор зерна','Выбираем качественные зёрна с лучших плантаций'],
  ['search','Контроль качества','Проверяем каждую партию на чистоту и свежесть'],
@@ -30,9 +27,9 @@ function saveLocal(key, value) {
   localCache.set(key,value);
   try {localStorage.setItem('daniko.'+key,JSON.stringify(value)); localCache.delete(key); return true;} catch {return false;}
 }
-const validItem = item => item && Object.hasOwn(catalog,item.id) && weights.includes(item.weight) && Number.isInteger(item.qty) && item.qty>0 && item.qty<=99;
+const validItem = item => item && Object.hasOwn(catalog,item.id) && catalog[item.id].weights.includes(item.weight) && Number.isInteger(item.qty) && item.qty>0 && item.qty<=99;
 const loadCart = () => { const rows=readLocal('cart',[]); return Array.isArray(rows)?rows.filter(validItem):[]; };
-let cart=loadCart();
+let cart=[];
 let cartVolatile=false;
 let productState={id:'classic',weight:1000,qty:1,picture:0};
 let draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};
@@ -40,6 +37,7 @@ let slide=0;
 let lastRoute='';
 let dialogMode='';
 let toastTimer;
+const pendingRequests = new Map();
 const main=$('#content'), panel=$('#panel');
 const money = cents => (cents/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
 const price = (id,weight) => Math.round(catalog[id].price*weight/1000);
@@ -47,7 +45,41 @@ const total = () => cart.reduce((sum,i)=>sum+price(i.id,i.weight)*i.qty,0);
 const count = () => cart.reduce((sum,i)=>sum+i.qty,0);
 const shipping = () => draft.method==='pickup'||total()>=5000?'Бесплатно':'При подтверждении';
 const escapeText = text => String(text).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const photo = (name,cls='',alt='') => '<img class="'+cls+'" src="'+assets(name+'.webp')+'" alt="'+escapeText(alt)+'" draggable="false">';
+const lines = text => escapeText(text).replace(/\r?\n/g,'<br>');
+const photoUrl = name => name.startsWith('media:') ? 'api.php?action=image&id='+encodeURIComponent(name.slice(6)) : assets(name);
+const storePhoto = (name,cls='',alt='') => '<img class="'+cls+'" src="'+escapeText(photoUrl(name))+'" alt="'+escapeText(alt)+'" draggable="false">';
+const photo = (name,cls='',alt='') => storePhoto(name+'.webp',cls,alt);
+const productPhoto = (id,cls='',alt='') => storePhoto(catalog[id].photos[0],cls,alt);
+
+async function callApi(action, body) {
+ const response = await fetch('api.php?action='+action, body === undefined ? {cache:'no-store'} : {
+  method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(16000)
+ });
+ if (!response.headers.get('content-type')?.includes('application/json')) {
+  throw new Error('Сервис заявок недоступен. Попробуйте позже.');
+ }
+ const result = await response.json();
+ if (!response.ok) throw new Error(result.error||'Не удалось выполнить запрос.');
+ return result;
+}
+
+async function startStore() {
+ try {
+  const state = globalThis.DANIKO_DEFAULTS || (phpStore ? await callApi('store') :
+   await fetch('catalog.json').then(response=>{
+    if(!response.ok) throw new Error('Каталог недоступен.');
+    return response.json();
+   }));
+  catalog=Object.create(null);
+  for(const entry of state.products) if(entry.enabled) catalog[entry.id]=entry;
+  slides=state.slides.filter(entry=>entry.enabled);
+  cart=loadCart();
+  renderRoute();
+ } catch {
+  main.innerHTML='<section class="wrap empty-state"><h1>Каталог временно недоступен</h1><p>Обновите страницу через несколько минут.</p></section>';
+  header('');footer();
+ }
+}
 const belarusIcon = () => photo('belarus-map','icon belarus-map');
 function headerBrand() {
   return '<a class="brand header-brand" href="#home" aria-label="DANIKO — главная"><img src="'+assets('daniko-lockup.svg')+'" width="144" height="108" alt=""></a>';
@@ -74,46 +106,59 @@ function roast(level) {
   return '<span class="beans" aria-label="Интенсивность '+level+' из 5">'+Array.from({length:5},(_,i)=>'<svg class="roastbean" viewBox="0 0 18 23" aria-hidden="true"><ellipse cx="9" cy="11.5" rx="7.5" ry="10" transform="rotate(13 9 11.5)" fill="'+(i<level?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.25"/><path d="M9.8 1.8c4.3 7-5.3 11.7-.9 19.5" fill="none" stroke="'+(i<level?'var(--bean-cut,var(--cream))':'currentColor')+'" stroke-width="1.6"/></svg>').join('')+'</span>';
 }
 function sectionHead(title,sub){return '<div class="section-head"><h2>'+title+'</h2><p>'+sub+'</p></div>';}
-const slides = [
- ['Свежая обжарка из Беларуси','Премиальный<br>кофе в зернах','Авторская обжарка. Отборные зёрна.<br>Чистый вкус без компромиссов.','Выбрать кофе','catalog'],
- ['Купаж из 100% арабики','Мягкий<br>и ароматный','Oro — золотой купаж с благородной<br>кислинкой и мягким послевкусием.','Открыть Oro','coffee/oro'],
- ['Интенсивная обжарка','Насыщенный<br>и крепкий','Strong — плотный эспрессо<br>для выразительного начала дня.','Открыть Strong','coffee/strong']
-];
 function heroCopy(){
-  const s=slides[slide];
-  return '<p class="eyebrow">'+s[0]+'</p><h1>'+s[1]+'</h1><p class="hero-desc">'+s[2]+'</p><a class="pill" href="#'+s[4]+'">'+s[3]+' '+icon('arrow')+'</a><div class="dots" aria-label="Баннеры">'+slides.map((_,i)=>'<button class="dot '+(i===slide?'selected':'')+'" data-slide="'+i+'" aria-pressed="'+(i===slide)+'" aria-label="Баннер '+(i+1)+'"></button>').join('')+'</div>';
+  const item=slides[slide];
+  const originalTitle=item.title==='Премиальный\nкофе в зернах';
+  const heading=originalTitle?item.title.split('\n').map(line=>'<span>'+escapeText(line)+'</span>').join(''):lines(item.title);
+  return (item.eyebrow?'<p class="eyebrow">'+escapeText(item.eyebrow)+'</p>':'')+
+    '<h1'+(originalTitle?' class="original-hero-title"':'')+'>'+heading+'</h1>'+
+    (item.description?'<p class="hero-desc">'+lines(item.description)+'</p>':'')+
+    '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>'+
+    (slides.length>1?'<div class="dots" aria-label="Баннеры">'+slides.map((_,i)=>'<button class="dot '+(i===slide?'selected':'')+'" data-slide="'+i+'" aria-pressed="'+(i===slide)+'" aria-label="Баннер '+(i+1)+'"></button>').join('')+'</div>':'');
+}
+function hero(){
+  if(!slides.length)return '';
+  const item=slides[slide];
+  return '<section class="hero">'+storePhoto(item.photo,'hero-art')+
+    '<div class="wrap hero-inner"><div class="hero-copy">'+heroCopy()+'</div></div></section>';
 }
 function coffeeCard(id) {
   const p=catalog[id];
-  return '<a class="coffee-card '+id+'" href="#coffee/'+id+'" aria-label="Кофе '+p.name+', подробнее"><div class="card-art">'+photo(id,'card-pack','Упаковка кофе DANIKO '+p.name)+'</div><div class="card-copy"><h3>'+p.name.toUpperCase()+'</h3><p>'+p.card+'</p>'+roast(p.roast)+'<span class="roast-name">'+p.roastName+'</span><div class="card-price"><strong>от '+money(p.price)+'<small> / кг</small></strong><span class="circle-arrow">'+icon('arrow')+'</span></div></div></a>';
+  const packType = p.photos[0]===id+'.webp' && ['classic','oro','strong'].includes(id) ? ' original-pack' : '';
+  return '<a class="coffee-card '+p.theme+packType+'" href="#coffee/'+id+'" aria-label="Кофе '+escapeText(p.name)+', подробнее"><div class="card-art">'+
+    productPhoto(id,'card-pack','Упаковка кофе DANIKO '+p.name)+'</div><div class="card-copy"><h3>'+escapeText(p.name.toUpperCase())+'</h3><p>'+
+    lines(p.card)+'</p>'+roast(p.roast)+'<span class="roast-name">'+escapeText(p.roastName)+'</span><div class="card-price"><strong>от '+
+    money(p.price)+'<small> / кг</small></strong><span class="circle-arrow">'+icon('arrow')+'</span></div></div></a>';
 }
+
 const aboutStory = '<p>«Данико» — семейная ростерия. Наша история началась в 2012 году. Десять лет спустя, <time datetime="2022-05-22">22.05.2022</time>, мы запустили собственную обжарку. Эта дата стала днём рождения бренда.</p><p>Сегодня мы обжариваем кофе для более чем ста заведений Минска.</p>';
 
 function home(){
-  return '<section class="hero">'+photo('hero-branch','hero-art')+'<div class="wrap hero-inner"><div class="hero-copy">'+heroCopy()+'</div></div></section><section id="catalog" class="wrap catalog">'+sectionHead('Наш кофе','Три авторских купажа с разным характером — выберите свой идеальный вкус.')+'<div class="cards">'+Object.keys(catalog).map(coffeeCard).join('')+'</div></section><section id="process" class="wrap process">'+sectionHead('Как мы создаём наш кофе','Полный цикл под нашим контролем — от зелёного зерна до ароматной чашки.')+'<div class="steps">'+processSteps.map(([i,t,p])=>'<div class="step"><div class="step-mark">'+icon(i)+'</div><h3>'+t+'</h3><p>'+p+'</p></div>').join('')+'</div></section><section id="about" class="wrap about">'+photo('branch-light','about-art')+'<div class="about-content"><p class="smallcaps">О нас</p><h2>Собственная<br>обжарка в Беларуси</h2>'+aboutStory+'<button class="pill light" data-panel="about">Узнать больше '+icon('arrow')+'</button></div></section><div class="wrap benefits">'+perks.map(([i,t,p])=>'<div class="benefit">'+(i==='map'?belarusIcon():icon(i))+'<div><h3>'+t+'</h3><p>'+p+'</p></div></div>').join('')+'</div>';
+  return hero()+'<section id="catalog" class="wrap catalog">'+sectionHead('Наш кофе','Три авторских купажа с разным характером — выберите свой идеальный вкус.')+'<div class="cards">'+(Object.keys(catalog).map(coffeeCard).join('')||'<p class="catalog-empty">Кофе скоро появится в каталоге.</p>')+'</div></section><section id="process" class="wrap process">'+sectionHead('Как мы создаём наш кофе','Полный цикл под нашим контролем — от зелёного зерна до ароматной чашки.')+'<div class="steps">'+processSteps.map(([i,t,p])=>'<div class="step"><div class="step-mark">'+icon(i)+'</div><h3>'+t+'</h3><p>'+p+'</p></div>').join('')+'</div></section><section id="about" class="wrap about">'+storePhoto('about-engraving.png','about-art')+'<div class="about-content"><p class="smallcaps">О нас</p><h2>Собственная<br>обжарка в Беларуси</h2>'+aboutStory+'<button class="pill light" data-panel="about">Узнать больше '+icon('arrow')+'</button></div></section><div class="wrap benefits">'+perks.map(([i,t,p])=>'<div class="benefit">'+(i==='map'?belarusIcon():icon(i))+'<div><h3>'+t+'</h3><p>'+p+'</p></div></div>').join('')+'</div>';
 }
-function crumbs(parts){return '<nav class="crumbs" aria-label="Путь на сайте">'+parts.map(([url,text],i)=>(i?' <span aria-hidden="true">/</span> ':'')+(url?'<a href="#'+url+'">'+text+'</a>':'<span aria-current="page">'+text+'</span>')).join('')+'</nav>';}
+function crumbs(parts){return '<nav class="crumbs" aria-label="Путь на сайте">'+parts.map(([url,text],i)=>(i?' <span aria-hidden="true">/</span> ':'')+(url?'<a href="#'+url+'">'+text+'</a>':'<span aria-current="page">'+escapeText(text)+'</span>')).join('')+'</nav>';}
 function qtyControl(q,context,idx=''){
   return '<div class="quantity" aria-label="Количество"><button type="button" data-qty="-1" data-context="'+context+'" data-index="'+idx+'" aria-label="Уменьшить количество" '+(q<=1?'disabled':'')+'>'+icon('minus')+'</button><span>'+q+'</span><button type="button" data-qty="1" data-context="'+context+'" data-index="'+idx+'" aria-label="Увеличить количество" '+(q>=99?'disabled':'')+'>'+icon('plus')+'</button></div>';
 }
 function gallery(id){
-  const cur=productState.picture,p=catalog[id],pictures=[id,'coffee-beans','coffee-cup'],names=['Упаковка '+p.name,'Обжаренные зёрна','Чашка кофе'];
-  return '<div class="gallery '+id+'"><div class="thumbs"><button class="round-control" data-gallery-step="-1" aria-label="Предыдущее фото">'+icon('up')+'</button>'+pictures.map((src,i)=>'<button class="thumb '+(i===cur?'is-current':'')+'" data-picture="'+i+'" aria-label="'+names[i]+'" aria-pressed="'+(i===cur)+'">'+photo(src,i===0?'pack-thumb':'','')+'</button>').join('')+'<button class="round-control" data-gallery-step="1" aria-label="Следующее фото">'+icon('down')+'</button></div><div class="studio">'+photo(pictures[cur],cur===0?'mainpack':'cover',names[cur])+'</div></div>';
+  const cur=productState.picture,p=catalog[id],pictures=p.photos;
+  const names=pictures.map((source,index)=>index===0?'Упаковка '+p.name:({ 'coffee-beans.webp':'Обжаренные зёрна','coffee-cup.webp':'Чашка кофе' }[source]||'Фото '+(index+1)));
+  return '<div class="gallery '+p.theme+'"><div class="thumbs"><button class="round-control" data-gallery-step="-1" aria-label="Предыдущее фото">'+icon('up')+'</button>'+pictures.map((src,i)=>'<button class="thumb '+(i===cur?'is-current':'')+'" data-picture="'+i+'" aria-label="'+names[i]+'" aria-pressed="'+(i===cur)+'">'+storePhoto(src,i===0?'pack-thumb':'','')+'</button>').join('')+'<button class="round-control" data-gallery-step="1" aria-label="Следующее фото">'+icon('down')+'</button></div><div class="studio">'+storePhoto(pictures[cur],cur===0?'mainpack':'cover',names[cur])+'</div></div>';
 }
-function stripItems(list){return '<div class="strip-items">'+list.map(([i,t])=>'<div class="strip-item">'+icon(i)+'<span>'+t+'</span></div>').join('')+'</div>';}
+function stripItems(list){return '<div class="strip-items">'+list.map(([i,t])=>'<div class="strip-item">'+icon(i)+'<span>'+escapeText(t)+'</span></div>').join('')+'</div>';}
 function buyRow(){
  const {id,weight,qty}=productState;
  return qtyControl(qty,'product')+'<strong class="product-price">'+money(price(id,weight)*qty)+'</strong><button class="pill" data-add>'+icon('cart')+' В корзину</button>';
 }
 function weightButtons(){
- return weights.map(w=>'<button class="weight '+(w===productState.weight?'active':'')+'" data-weight="'+w+'" aria-pressed="'+(w===productState.weight)+'">'+w+' г</button>').join('');
+ return catalog[productState.id].weights.map(w=>'<button class="weight '+(w===productState.weight?'active':'')+'" data-weight="'+w+'" aria-pressed="'+(w===productState.weight)+'">'+w+' г</button>').join('');
 }
 function product(id){
  const p=catalog[id];
- return '<div class="wrap">'+crumbs([['home','Главная'],['catalog','Каталог'],['',p.name]])+'<div class="product-layout"><div id="gallery-slot">'+gallery(id)+'</div><div class="product-info"><p class="eyebrow">Кофе в зернах</p><h1>'+p.name.toUpperCase()+'</h1><p class="subtitle">'+p.note+'</p><p class="product-desc">'+p.desc+'</p><div class="profile-roast"><div>'+roast(p.roast)+'<p>'+p.roastName+'</p></div><div class="composition">'+p.blend.join('<br>')+'</div></div><p class="option-label">Вес упаковки</p><div class="weight-options">'+weightButtons()+'</div><div class="buy-row">'+buyRow()+'</div></div></div></div><div class="detail-strips">'+photo('branch','taste-art')+'<div class="wrap"><section class="strip taste"><h2>Вкусовой <br>профиль</h2>'+stripItems(p.taste)+'</section><section class="strip"><h2>Рекомендации <br>по приготовлению</h2>'+stripItems(brewing)+'</section></div></div><section class="reco"><h2>Попробуйте также</h2><div class="reco-grid">'+Object.keys(catalog).filter(k=>k!==id).map(k=>'<a class="reco-link" href="#coffee/'+k+'">'+photo(k,'','DANIKO '+catalog[k].name)+'<div><h3>'+catalog[k].name.toUpperCase()+'</h3><p>'+catalog[k].note+'</p><b>'+money(catalog[k].price)+' <small>/ кг</small></b></div></a>').join('')+'</div></section>';
+ return '<div class="wrap">'+crumbs([['home','Главная'],['catalog','Каталог'],['',p.name]])+'<div class="product-layout"><div id="gallery-slot">'+gallery(id)+'</div><div class="product-info"><p class="eyebrow">Кофе в зернах</p><h1>'+escapeText(p.name.toUpperCase())+'</h1><p class="subtitle">'+escapeText(p.note)+'</p><p class="product-desc">'+lines(p.desc)+'</p><div class="profile-roast"><div>'+roast(p.roast)+'<p>'+escapeText(p.roastName)+'</p></div><div class="composition">'+p.blend.map(escapeText).join('<br>')+'</div></div><p class="option-label">Вес упаковки</p><div class="weight-options">'+weightButtons()+'</div><div class="buy-row">'+buyRow()+'</div></div></div></div><div class="detail-strips">'+photo('branch','taste-art')+'<div class="wrap"><section class="strip taste"><h2>Вкусовой <br>профиль</h2>'+stripItems(p.taste)+'</section><section class="strip"><h2>Рекомендации <br>по приготовлению</h2>'+stripItems(brewing)+'</section></div></div><section class="reco"><h2>Попробуйте также</h2><div class="reco-grid">'+Object.keys(catalog).filter(k=>k!==id).map(k=>'<a class="reco-link" href="#coffee/'+k+'">'+productPhoto(k,'','DANIKO '+catalog[k].name)+'<div><h3>'+escapeText(catalog[k].name.toUpperCase())+'</h3><p>'+escapeText(catalog[k].note)+'</p><b>'+money(catalog[k].price)+' <small>/ кг</small></b></div></a>').join('')+'</div></section>';
 }
 function cartItems(){
- return cart.map((i,n)=>'<div class="cart-item"><a href="#coffee/'+i.id+'" class="cart-thumb '+i.id+'">'+photo(i.id,'','Кофе '+catalog[i.id].name)+'</a><div><div class="cart-item-title"><a href="#coffee/'+i.id+'">Кофе Daniko<br>'+catalog[i.id].name+', '+i.weight+' г</a><button type="button" class="icon-btn" data-remove="'+n+'" aria-label="Удалить '+catalog[i.id].name+'">'+icon('close')+'</button></div><div class="line-controls">'+qtyControl(i.qty,'cart',n)+'<b>'+money(price(i.id,i.weight)*i.qty)+'</b></div></div></div>').join('');
+ return cart.map((i,n)=>'<div class="cart-item"><a href="#coffee/'+i.id+'" class="cart-thumb '+catalog[i.id].theme+'">'+productPhoto(i.id,'','Кофе '+catalog[i.id].name)+'</a><div><div class="cart-item-title"><a href="#coffee/'+i.id+'">Кофе Daniko<br>'+escapeText(catalog[i.id].name)+', '+i.weight+' г</a><button type="button" class="icon-btn" data-remove="'+n+'" aria-label="Удалить '+escapeText(catalog[i.id].name)+'">'+icon('close')+'</button></div><div class="line-controls">'+qtyControl(i.qty,'cart',n)+'<b>'+money(price(i.id,i.weight)*i.qty)+'</b></div></div></div>').join('');
 }
 function choices(key,options){
  return '<div class="choice-row">'+options.map(([value,ic,label,time])=>'<label class="choice"><input type="radio" name="'+key+'" value="'+value+'" '+(draft[key]===value?'checked':'')+'><span class="choice-body">'+icon(ic)+'<span>'+label+'</span>'+(time?'<small>'+time+'</small>':'')+'</span></label>').join('')+'</div>';
@@ -134,19 +179,19 @@ function emptyCart(page=false){
 }
 function checkout(){
  if(!cart.length)return emptyCart(true);
- return '<div class="checkout-page">'+photo('branch','checkout-branch')+'<div class="wrap">'+crumbs([['home','Главная'],['cart','Корзина'],['','Оформление заказа']])+'<div class="checkout-heading"><h1>Оформление<br>заказа</h1><p>Заполните данные, чтобы мы могли<br>оформить ваш заказ</p></div><div class="checkout-grid"><form id="checkout-form"><div class="checkout-form-sections"><fieldset class="form-section"><legend><span>1</span>Контактные данные</legend><div class="fields">'+inputField('name','text','Ваше имя','user','autocomplete="name" maxlength="80" required')+inputField('phone','tel','+375 (__) ___-__-__','phone','autocomplete="tel" maxlength="30" required')+inputField('email','email','E-mail для подтверждения заказа','mail','autocomplete="email" maxlength="160" required','full')+'</div></fieldset><fieldset class="form-section"><legend><span>2</span>Доставка</legend>'+choices('method',shipmentOptions)+'<div id="address-slot">'+addressFields()+'</div></fieldset><fieldset class="form-section"><legend><span>3</span>Оплата</legend>'+choices('payment',paymentOptions)+'</fieldset></div><div class="submit-line"><button class="pill" type="submit">Оформить заказ '+icon('arrow')+'</button><small class="local-note">'+icon('lock')+'Локальный заказ без списания</small></div></form><aside class="order-side"><section class="summary-card">'+summary()+'</section><form class="promo-card" id="promo-form"><label for="promo">'+icon('tag')+'Промокод</label><div class="promo-input"><input class="plain-input" id="promo" placeholder="Введите промокод" maxlength="40" required><button class="pill" type="submit">Применить</button></div><p class="feedback" aria-live="polite" id="promo-message"></p></form><div class="ship-card">'+photo('delivery-beans','','')+'<span>Бесплатная доставка<br>при заказе от 50 BYN</span>'+icon('heart')+'</div></aside></div></div></div>';
+ return '<div class="checkout-page">'+photo('branch','checkout-branch')+'<div class="wrap">'+crumbs([['home','Главная'],['cart','Корзина'],['','Оформление заказа']])+'<div class="checkout-heading"><h1>Оформление<br>заказа</h1><p>Заполните данные, чтобы мы могли<br>оформить ваш заказ</p></div><div class="checkout-grid"><form id="checkout-form"><div class="checkout-form-sections"><fieldset class="form-section"><legend><span>1</span>Контактные данные</legend><div class="fields">'+inputField('name','text','Ваше имя','user','autocomplete="name" maxlength="80" required')+inputField('phone','tel','+375 (__) ___-__-__','phone','autocomplete="tel" maxlength="30" required')+inputField('email','email','E-mail для подтверждения заказа','mail','autocomplete="email" maxlength="160" required','full')+'</div></fieldset><fieldset class="form-section"><legend><span>2</span>Доставка</legend>'+choices('method',shipmentOptions)+'<div id="address-slot">'+addressFields()+'</div></fieldset><fieldset class="form-section"><legend><span>3</span>Оплата</legend>'+choices('payment',paymentOptions)+'</fieldset></div><div class="submit-line"><button class="pill" type="submit">Оформить заказ '+icon('arrow')+'</button><small class="local-note">'+icon('lock')+(phpStore?'Оплата при подтверждении':'Локальный заказ без списания')+'</small></div><p id="checkout-feedback" class="feedback" aria-live="polite"></p></form><aside class="order-side"><section class="summary-card">'+summary()+'</section><form class="promo-card" id="promo-form"><label for="promo">'+icon('tag')+'Промокод</label><div class="promo-input"><input class="plain-input" id="promo" placeholder="Введите промокод" maxlength="40" required><button class="pill" type="submit">Применить</button></div><p class="feedback" aria-live="polite" id="promo-message"></p></form><div class="ship-card">'+photo('delivery-beans','','')+'<span>Бесплатная доставка<br>при заказе от 50 BYN</span>'+icon('heart')+'</div></aside></div></div></div>';
 }
-function getOrders(){const rows=readLocal('orders',[]);return Array.isArray(rows)?rows.filter(o=>o&&typeof o.id==='string'&&Array.isArray(o.items)&&o.items.every(validItem)):[];}
+function getOrders(){const rows=readLocal('orders',[]);return Array.isArray(rows)?rows.filter(o=>o&&typeof o.id==='string'&&Array.isArray(o.items)&&o.items.every(item=>item&&typeof item.id==='string'&&Number.isInteger(item.weight)&&Number.isInteger(item.qty))):[];}
 function success(id){
  const order=getOrders().find(o=>o.id===id);
  if(!order)return '<section class="wrap empty-state"><h1>Заказ не найден</h1><a class="pill" href="#home">На главную</a></section>';
- return '<section class="wrap success-page">'+icon('check')+'<p class="smallcaps">DANIKO · Premium coffee club</p><h1>Заказ сохранён</h1><p>Заказ № '+escapeText(order.id)+' '+(order.volatile?'доступен в этом сеансе.':'сохранён в этом браузере.')+' Это локальное оформление. Оплата и отправка заявки магазину не выполняются.</p><div class="receipt">'+order.items.map(i=>'<p><span>'+catalog[i.id].name+' · '+i.weight+' г × '+i.qty+'</span><b>'+money(price(i.id,i.weight)*i.qty)+'</b></p>').join('')+'<p><span>Доставка</span><span>'+escapeText(order.shipping)+'</span></p><strong><span>Итого'+(order.shipping==='Бесплатно'?'':' за кофе')+'</span><span>'+money(order.total)+'</span></strong></div><a class="pill" href="#catalog">Вернуться в каталог</a></section>';
+ return '<section class="wrap success-page">'+icon('check')+'<p class="smallcaps">DANIKO · Premium coffee club</p><h1>Заказ сохранён</h1><p>Заказ № '+escapeText(order.id)+' '+(order.accepted?'принят. Мы свяжемся с вами для подтверждения.':(order.volatile?'доступен в этом сеансе.':'сохранён в этом браузере.')+' Это локальное оформление. Оплата и отправка заявки магазину не выполняются.')+'</p><div class="receipt">'+order.items.map(i=>'<p><span>'+escapeText(i.name||catalog[i.id]?.name||i.id)+' · '+i.weight+' г × '+i.qty+'</span><b>'+money((i.unit??(catalog[i.id]?price(i.id,i.weight):0))*i.qty)+'</b></p>').join('')+'<p><span>Доставка</span><span>'+escapeText(order.shipping)+'</span></p><strong><span>Итого'+(order.shipping==='Бесплатно'?'':' за кофе')+'</span><span>'+money(order.total)+'</span></strong></div><a class="pill" href="#catalog">Вернуться в каталог</a></section>';
 }
 function searchResults(q){
  const term=q.trim().toLocaleLowerCase('ru').replaceAll('ё','е');
  const aliases={classic:'классик классический',oro:'оро золотой',strong:'стронг крепкий'};
  const list=Object.keys(catalog).filter(k=>[k,aliases[k],catalog[k].note,...catalog[k].blend,catalog[k].roastName,...catalog[k].taste.map(t=>t[1])].join(' ').toLowerCase().replaceAll('ё','е').includes(term));
- return list.map(k=>'<a class="search-result" href="#coffee/'+k+'">'+photo(k,'','')+'<span><strong>'+catalog[k].name.toUpperCase()+'</strong><small>'+catalog[k].note+'</small></span></a>').join('')||'<p>Купаж не найден. Попробуйте «арабика» или «Classic».</p>';
+ return list.map(k=>'<a class="search-result" href="#coffee/'+k+'">'+productPhoto(k,'','')+'<span><strong>'+escapeText(catalog[k].name.toUpperCase())+'</strong><small>'+escapeText(catalog[k].note)+'</small></span></a>').join('')||'<p>Купаж не найден. Попробуйте «арабика» или «Classic».</p>';
 }
 function dialogContent(mode) {
  if(mode==='cart')return ['Корзина',cart.length?cartItems()+'<div class="panel-bottom"><b>'+money(total())+'</b><a href="#checkout" class="pill">К оформлению '+icon('arrow')+'</a></div>':emptyCart()];
@@ -154,7 +199,7 @@ function dialogContent(mode) {
  if(mode==='menu')return ['Меню','<nav class="menu-list">'+nav.map(n=>navLink(...n)).join('')+'</nav>'];
  if(mode==='delivery')return ['Доставка и оплата','<p>Доставляем кофе по Беларуси. При заказе от 50 BYN доставка бесплатна.</p><div class="info-lines"><div><b>Доставка курьером</b><small>1–3 дня · стоимость для заказов до 50 BYN уточняется при подтверждении.</small></div><div><b>Самовывоз</b><small>Бесплатно · адрес и время согласуются при подтверждении.</small></div><div><b>Почта Беларуси</b><small>2–5 дней · укажите почтовый индекс и полный адрес.</small></div><div><b>Способы оплаты</b><small>Банковская карта, перевод по номеру или наложенный платёж.</small></div></div><a class="pill" href="#catalog">Выбрать кофе</a>'];
  if(mode==='about')return ['О нас',aboutStory+'<p>Мы отбираем зелёное зерно, обжариваем его небольшими партиями и сразу охлаждаем. Затем герметично упаковываем кофе, чтобы сохранить аромат.</p><a class="pill" href="#catalog">Познакомиться с купажами</a>'];
- return ['Контакты','<p>Вопрос о кофе или заказе?</p><form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label><p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p><button class="pill" type="submit">Сохранить обращение</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
+ return ['Контакты','<p>Вопрос о кофе или заказе?</p><form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>'+(phpStore?'':'<p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p>')+'<button class="pill" type="submit">'+(phpStore?'Отправить обращение':'Сохранить обращение')+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
 }
 function openPanel(mode,restore=true){
  const [title,body]=dialogContent(mode);dialogMode=mode;
@@ -173,7 +218,7 @@ function renderRoute(){
  closePanel();
  let active='';let title='';
  if(seg[0]==='coffee'&&Object.hasOwn(catalog,id)){
-  if(lastRoute!==route)productState={id,weight:1000,qty:1,picture:0};
+  if(lastRoute!==route)productState={id,weight:catalog[id].weights.includes(1000)?1000:catalog[id].weights[0],qty:1,picture:0};
   main.innerHTML=product(id);active='catalog';title=catalog[id].name+' — кофе в зёрнах';
  }else if(route==='checkout'){main.innerHTML=checkout();title='Оформление заказа';}
  else if(seg[0]==='order'){main.innerHTML=success(id);title='Ваш заказ';}
@@ -194,7 +239,8 @@ function updateCart(){
 }
 function updateBuy(){$('.buy-row').innerHTML=buyRow();$('.weight-options').innerHTML=weightButtons();}
 function refreshPhoto(n){
- productState.picture=(n+3)%3;
+ const size=catalog[productState.id].photos.length;
+ productState.picture=(n+size)%size;
  $('#gallery-slot').innerHTML=gallery(productState.id);
 }
 document.addEventListener('click',e=>{
@@ -211,7 +257,7 @@ document.addEventListener('click',e=>{
  }
  if(d.panel){openPanel(d.panel);return;}
  if(button.hasAttribute('data-close')){closePanel();return;}
- if(d.slide!==undefined){slide=Number(d.slide);$('.hero-copy').innerHTML=heroCopy();return;}
+ if(d.slide!==undefined){slide=Number(d.slide);$('.hero-art').src=photoUrl(slides[slide].photo);$('.hero-copy').innerHTML=heroCopy();$('.dot.selected').focus();return;}
  if(d.picture!==undefined||d.galleryStep!==undefined){refreshPhoto(d.picture!==undefined?Number(d.picture):productState.picture+Number(d.galleryStep));return;}
  if(d.weight){productState.weight=Number(d.weight);updateBuy();return;}
  if(d.qty){
@@ -240,12 +286,40 @@ document.addEventListener('change',e=>{
  if(el.name==='method'){draft.method=el.value;$('#address-slot').innerHTML=addressFields();$('.summary-card').innerHTML=summary();}
  if(el.name==='payment')draft.payment=el.value;
 });
-document.addEventListener('submit',e=>{
+async function submitRequest(kind, payload) {
+ const fingerprint=JSON.stringify(payload);
+ let pending=pendingRequests.get(kind);
+ if(pending?.fingerprint!==fingerprint) {
+  pending={fingerprint,id:crypto.randomUUID()};
+  pendingRequests.set(kind,pending);
+ }
+ const result=await callApi(kind,{id:pending.id,...payload});
+ pendingRequests.delete(kind);
+ return result;
+}
+document.addEventListener('submit',async e=>{
  const f=e.target;e.preventDefault();
  if(f.id==='promo-form'){$('#promo-message').textContent='Промокод не найден.';return;}
  if(f.id==='contact-form'){
-  const data=new FormData(f);const messages=readLocal('messages',[]);const persisted=saveLocal('messages',[...(Array.isArray(messages)?messages:[]),{reply:data.get('reply'),message:data.get('message'),date:new Date().toISOString()}]);
-  f.reset();$('#contact-feedback').textContent=persisted?'Обращение сохранено в этом браузере.':'Обращение сохранено на время этого сеанса.';return;
+  const data=new FormData(f);
+  const email=String(data.get('reply')).trim(),message=String(data.get('message')).trim();
+  const feedback=$('#contact-feedback'), button=f.querySelector('button[type="submit"],button:not([type])');
+  if(phpStore) {
+   button.disabled=true;
+   feedback.textContent='Отправляем…';
+   try {
+    await submitRequest('contact',{email,message});
+    f.reset();
+    feedback.textContent='Спасибо! Обращение отправлено.';
+   } catch(error) {
+    feedback.textContent=error.message||'Не удалось отправить обращение. Повторите попытку.';
+   } finally {button.disabled=false;}
+  } else {
+   const messages=readLocal('messages',[]);
+   const persisted=saveLocal('messages',[...(Array.isArray(messages)?messages:[]),{reply:email,message,date:new Date().toISOString()}]);
+   f.reset();feedback.textContent=persisted?'Обращение сохранено в этом браузере.':'Обращение сохранено на время этого сеанса.';
+  }
+  return;
  }
  if(f.id!=='checkout-form'||!cart.length)return;
  const data=new FormData(f);
@@ -254,12 +328,29 @@ document.addEventListener('submit',e=>{
  const digits=draft.phone.replace(/\D/g,'');
  if(digits.length<7||digits.length>15||!/^[+0-9\s()\-]+$/.test(draft.phone)){f.elements.phone.setCustomValidity('Укажите номер телефона с кодом страны.');f.elements.phone.reportValidity();return;}
  if(draft.method!=='pickup'&&!draft.address){f.elements.address.setCustomValidity('Укажите адрес доставки.');f.elements.address.reportValidity();return;}
- const id='DK-'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
- const order={id,date:new Date().toISOString(),items:cart.map(i=>({...i})),total:total(),shipping:shipping(),delivery:draft.method,payment:draft.payment,contact:{name:draft.name,phone:draft.phone,email:draft.email},address:draft.method==='pickup'?'':draft.address,zip:draft.method==='post'?draft.zip:'',volatile:cartVolatile};
+ const payload={items:cart.map(i=>({...i})),total:total(),delivery:draft.method,payment:draft.payment,
+  contact:{name:draft.name,phone:draft.phone,email:draft.email},address:draft.method==='pickup'?'':draft.address,zip:draft.method==='post'?draft.zip:''};
+ const order={date:new Date().toISOString(),total:payload.total,shipping:shipping(),
+  items:payload.items.map(i=>({...i,name:catalog[i.id].name,unit:price(i.id,i.weight)}))};
+ if(phpStore) {
+  const button=f.querySelector('button[type="submit"]'),feedback=$('#checkout-feedback');
+  button.disabled=true;
+  feedback.textContent='Отправляем заказ…';
+  try {
+   const result=await submitRequest('order',payload);
+   order.id=result.id;
+   order.accepted=true;
+  } catch(error) {
+   feedback.textContent=error.message||'Не удалось отправить заказ. Повторите попытку.';
+   return;
+  } finally {button.disabled=false;}
+ } else {
+  order.id='DK-'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
+ }
  const orders=[...getOrders(),order];if(!saveLocal('orders',orders)){order.volatile=true;localCache.set('orders',orders);}
- cart=[];updateCart();draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};location.hash='order/'+id;
+ cart=[];updateCart();draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};location.hash='order/'+order.id;
 });
 panel.addEventListener('close',()=>{if(!panel.open)dialogMode='';});
 window.addEventListener('hashchange',renderRoute);
 window.addEventListener('storage',e=>{if(e.key==='daniko.cart'){cart=loadCart();header(activeRoute().startsWith('coffee/')?'catalog':activeRoute());if(activeRoute()==='checkout')main.innerHTML=checkout();if(panel.open&&dialogMode==='cart')openPanel('cart',false);}});
-renderRoute();
+startStore();

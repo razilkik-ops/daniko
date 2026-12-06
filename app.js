@@ -66,7 +66,7 @@ async function callApi(action, body) {
 async function startStore() {
  try {
   const state = globalThis.DANIKO_DEFAULTS || (phpStore ? await callApi('store') :
-   await fetch('catalog.json').then(response=>{
+   await fetch('catalog.json',{cache:'no-cache'}).then(response=>{
     if(!response.ok) throw new Error('Каталог недоступен.');
     return response.json();
    }));
@@ -119,8 +119,8 @@ function heroCopy(){
 function hero(){
   if(!slides.length)return '';
   const item=slides[slide];
-  return '<section class="hero">'+storePhoto(item.photo,'hero-art')+
-    '<div class="wrap hero-inner"><div class="hero-copy">'+heroCopy()+'</div></div></section>';
+  return '<section class="hero"><div class="wrap hero-inner"><div class="hero-copy">'+heroCopy()+'</div>'+
+    storePhoto(item.photo,'hero-art')+'</div></section>';
 }
 function coffeeCard(id) {
   const p=catalog[id];

@@ -127,7 +127,7 @@
       "description": "Авторская обжарка. Отборные зёрна.\nЧистый вкус без компромиссов.",
       "label": "Выбрать кофе",
       "target": "catalog",
-      "photo": "hero-branch.webp",
+      "photo": "hero-branch-full.webp",
       "enabled": true
     },
     {
@@ -136,7 +136,7 @@
       "description": "Oro — золотой купаж с благородной\nкислинкой и мягким послевкусием.",
       "label": "Открыть Oro",
       "target": "coffee/oro",
-      "photo": "hero-branch.webp",
+      "photo": "hero-branch-full.webp",
       "enabled": true
     },
     {
@@ -145,7 +145,7 @@
       "description": "Strong — плотный эспрессо\nдля выразительного начала дня.",
       "label": "Открыть Strong",
       "target": "coffee/strong",
-      "photo": "hero-branch.webp",
+      "photo": "hero-branch-full.webp",
       "enabled": true
     }
   ]

@@ -35,7 +35,6 @@ let productState={id:'classic',weight:1000,qty:1,picture:0};
 let draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};
 let slide=0;
 let lastRoute='';
-let dialogMode='';
 let toastTimer;
 const pendingRequests = new Map();
 const main=$('#content'), panel=$('#panel');
@@ -97,10 +96,10 @@ function utility(name,label,action,cls='') {
   return '<button type="button" class="icon-btn '+cls+'" aria-label="'+label+'" data-panel="'+action+'">'+icon(name)+'</button>';
 }
 function header(active) {
-  $('#site-header').innerHTML='<div class="wrap site-bar">'+headerBrand()+'<nav class="primary-nav" aria-label="Основное меню">'+nav.map(n=>navLink(...n,active)).join('')+'</nav><div class="utilities">'+utility('search','Поиск кофе','search')+'<button class="icon-btn basket" data-panel="cart" aria-label="Корзина, товаров: '+count()+'">'+icon('bag')+'<span class="badge">'+count()+'</span></button>'+utility('menu','Открыть меню','menu','menu-btn')+'</div></div>';
+  $('#site-header').innerHTML='<div class="wrap site-bar">'+headerBrand()+'<nav class="primary-nav" aria-label="Основное меню">'+nav.map(n=>navLink(...n,active)).join('')+'</nav><div class="utilities"><button class="icon-btn basket" type="button" data-panel="cart" aria-controls="panel" aria-haspopup="dialog" aria-label="Корзина, товаров: '+count()+'">'+icon('bag')+'<span class="badge">'+count()+'</span></button>'+utility('menu','Открыть меню','menu','menu-btn')+'</div></div>';
 }
 function footer() {
-  $('#site-footer').innerHTML='<div class="foot"><div class="wrap foot-inner"><div class="foot-brand">'+footerBrand()+'<p class="copyright">© 2026 DANIKO. Все права защищены.</p></div><nav class="foot-links" aria-label="Меню в подвале"><a href="#catalog">Каталог</a><a href="#about">О нас</a><a href="#process">Процесс обжарки</a><button data-panel="delivery">Доставка и оплата</button><button data-panel="contacts">Контакты</button></nav><div class="foot-end"><div class="foot-buttons">'+utility('search','Найти кофе','search')+utility('bag','Открыть корзину','cart')+'</div><div class="made">'+belarusIcon()+'Сделано в Беларуси</div></div></div></div>';
+  $('#site-footer').innerHTML='<div class="foot"><div class="wrap foot-inner"><div class="foot-brand">'+footerBrand()+'<p class="copyright">© 2026 DANIKO. Все права защищены.</p></div><nav class="foot-links" aria-label="Меню в подвале"><a href="#catalog">Каталог</a><a href="#about">О нас</a><a href="#process">Процесс обжарки</a><button data-panel="delivery">Доставка и оплата</button><button data-panel="contacts">Контакты</button></nav><div class="foot-end"><div class="made">'+belarusIcon()+'Сделано в Беларуси</div></div></div></div>';
 }
 function roast(level) {
   return '<span class="beans" aria-label="Интенсивность '+level+' из 5">'+Array.from({length:5},(_,i)=>'<svg class="roastbean" viewBox="0 0 18 23" aria-hidden="true"><ellipse cx="9" cy="11.5" rx="7.5" ry="10" transform="rotate(13 9 11.5)" fill="'+(i<level?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.25"/><path d="M9.8 1.8c4.3 7-5.3 11.7-.9 19.5" fill="none" stroke="'+(i<level?'var(--bean-cut,var(--cream))':'currentColor')+'" stroke-width="1.6"/></svg>').join('')+'</span>';
@@ -187,28 +186,44 @@ function success(id){
  if(!order)return '<section class="wrap empty-state"><h1>Заказ не найден</h1><a class="pill" href="#home">На главную</a></section>';
  return '<section class="wrap success-page">'+icon('check')+'<p class="smallcaps">DANIKO · Premium coffee club</p><h1>Заказ сохранён</h1><p>Заказ № '+escapeText(order.id)+' '+(order.accepted?'принят. Мы свяжемся с вами для подтверждения.':(order.volatile?'доступен в этом сеансе.':'сохранён в этом браузере.')+' Это локальное оформление. Оплата и отправка заявки магазину не выполняются.')+'</p><div class="receipt">'+order.items.map(i=>'<p><span>'+escapeText(i.name||catalog[i.id]?.name||i.id)+' · '+i.weight+' г × '+i.qty+'</span><b>'+money((i.unit??(catalog[i.id]?price(i.id,i.weight):0))*i.qty)+'</b></p>').join('')+'<p><span>Доставка</span><span>'+escapeText(order.shipping)+'</span></p><strong><span>Итого'+(order.shipping==='Бесплатно'?'':' за кофе')+'</span><span>'+money(order.total)+'</span></strong></div><a class="pill" href="#catalog">Вернуться в каталог</a></section>';
 }
-function searchResults(q){
- const term=q.trim().toLocaleLowerCase('ru').replaceAll('ё','е');
- const aliases={classic:'классик классический',oro:'оро золотой',strong:'стронг крепкий'};
- const list=Object.keys(catalog).filter(k=>[k,aliases[k],catalog[k].note,...catalog[k].blend,catalog[k].roastName,...catalog[k].taste.map(t=>t[1])].join(' ').toLowerCase().replaceAll('ё','е').includes(term));
- return list.map(k=>'<a class="search-result" href="#coffee/'+k+'">'+productPhoto(k,'','')+'<span><strong>'+escapeText(catalog[k].name.toUpperCase())+'</strong><small>'+escapeText(catalog[k].note)+'</small></span></a>').join('')||'<p>Купаж не найден. Попробуйте «арабика» или «Classic».</p>';
+function cartPanelContent(){
+ if(!cart.length)return emptyCart();
+ return '<div class="cart-panel-items">'+cartItems()+'</div><div class="panel-bottom">'+
+  '<div class="cart-panel-total"><span>Итого</span><strong>'+money(total())+'</strong></div>'+
+  '<a href="#checkout" class="pill">К оформлению '+icon('arrow')+'</a></div>';
 }
 function dialogContent(mode) {
- if(mode==='cart')return ['Корзина',cart.length?cartItems()+'<div class="panel-bottom"><b>'+money(total())+'</b><a href="#checkout" class="pill">К оформлению '+icon('arrow')+'</a></div>':emptyCart()];
- if(mode==='search')return ['Найти кофе','<label class="field">'+icon('search')+'<input id="search-input" autofocus type="search" aria-label="Поиск по названию или вкусу" placeholder="Название, вкус или состав"></label><div class="search-list" id="search-results">'+searchResults('')+'</div>'];
+ if(mode==='cart')return ['Корзина',cartPanelContent()];
  if(mode==='menu')return ['Меню','<nav class="menu-list">'+nav.map(n=>navLink(...n)).join('')+'</nav>'];
  if(mode==='delivery')return ['Доставка и оплата','<p>Доставляем кофе по Беларуси. При заказе от 50 BYN доставка бесплатна.</p><div class="info-lines"><div><b>Доставка курьером</b><small>1–3 дня · стоимость для заказов до 50 BYN уточняется при подтверждении.</small></div><div><b>Самовывоз</b><small>Бесплатно · адрес и время согласуются при подтверждении.</small></div><div><b>Почта Беларуси</b><small>2–5 дней · укажите почтовый индекс и полный адрес.</small></div><div><b>Способы оплаты</b><small>Банковская карта, перевод по номеру или наложенный платёж.</small></div></div><a class="pill" href="#catalog">Выбрать кофе</a>'];
  if(mode==='about')return ['О нас',aboutStory+'<p>Мы отбираем зелёное зерно, обжариваем его небольшими партиями и сразу охлаждаем. Затем герметично упаковываем кофе, чтобы сохранить аромат.</p><a class="pill" href="#catalog">Познакомиться с купажами</a>'];
  return ['Контакты','<p>Вопрос о кофе или заказе?</p><form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>'+(phpStore?'':'<p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p>')+'<button class="pill" type="submit">'+(phpStore?'Отправить обращение':'Сохранить обращение')+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
 }
-function openPanel(mode,restore=true){
- const [title,body]=dialogContent(mode);dialogMode=mode;
- panel.innerHTML='<div class="panel-title"><h2 id="dialog-heading">'+title+'</h2><button class="icon-btn" data-close aria-label="Закрыть">'+icon('close')+'</button></div><div class="panel-body">'+body+'</div>';
+function openPanel(mode){
+ const [title,body]=dialogContent(mode);
+ panel.dataset.mode=mode;
+ panel.innerHTML='<div class="panel-title"><h2 id="dialog-heading">'+title+'</h2><button class="icon-btn" type="button" data-close aria-label="Закрыть">'+icon('close')+'</button></div><div class="panel-body">'+body+'</div>';
  if(!panel.open)panel.showModal();
- if(mode==='search')$('#search-input').focus();
- else if(restore)panel.querySelector('[data-close]').focus();
+ panel.querySelector('[data-close]').focus();
 }
-function closePanel(){if(panel.open)panel.close();dialogMode='';}
+function refreshCartPanel(){
+ if(!panel.open||panel.dataset.mode!=='cart')return;
+ const body=panel.querySelector('.panel-body');
+ const active=document.activeElement;
+ const restoreFocus=body.contains(active);
+ const scroll=body.querySelector('.cart-panel-items')?.scrollTop??0;
+ body.innerHTML=cartPanelContent();
+ const list=body.querySelector('.cart-panel-items');
+ if(list)list.scrollTop=scroll;
+ if(!restoreFocus)return;
+ const {qty,index,remove}=active.dataset;
+ const selector=qty?'[data-index="'+index+'"][data-qty]':
+  '[data-remove="'+Math.min(Number(remove),cart.length-1)+'"]';
+ const sameButton=qty?body.querySelector(selector+'[data-qty="'+qty+'"]:not(:disabled)'):null;
+ const next=sameButton||body.querySelector(selector+':not(:disabled)');
+ (next||panel.querySelector('[data-close]')).focus({preventScroll:true});
+}
+function closePanel(){if(panel.open)panel.close();}
 function toast(message){clearTimeout(toastTimer);const node=$('#toast');node.textContent=message;node.classList.add('toast-visible');toastTimer=setTimeout(()=>node.classList.remove('toast-visible'),2500);}
 function activeRoute(){return location.hash.slice(1)||'home';}
 function renderRoute(){
@@ -235,7 +250,7 @@ function updateCart(){
   if(!cart.length||!$('.summary-card'))main.innerHTML=checkout();
   else $('.summary-card').innerHTML=summary();
  }
- if(dialogMode==='cart'&&panel.open)openPanel('cart',false);
+ refreshCartPanel();
 }
 function updateBuy(){$('.buy-row').innerHTML=buyRow();$('.weight-options').innerHTML=weightButtons();}
 function refreshPhoto(n){
@@ -276,7 +291,6 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
  const el=e.target;
- if(el.id==='search-input'){$('#search-results').innerHTML=searchResults(el.value);return;}
  if(el.id==='promo'){$('#promo-message').textContent='';return;}
  if(el.form?.id==='checkout-form'&&Object.hasOwn(draft,el.name)) {draft[el.name]=el.value;el.setCustomValidity('');}
 });
@@ -350,7 +364,6 @@ document.addEventListener('submit',async e=>{
  const orders=[...getOrders(),order];if(!saveLocal('orders',orders)){order.volatile=true;localCache.set('orders',orders);}
  cart=[];updateCart();draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};location.hash='order/'+order.id;
 });
-panel.addEventListener('close',()=>{if(!panel.open)dialogMode='';});
 window.addEventListener('hashchange',renderRoute);
-window.addEventListener('storage',e=>{if(e.key==='daniko.cart'){cart=loadCart();header(activeRoute().startsWith('coffee/')?'catalog':activeRoute());if(activeRoute()==='checkout')main.innerHTML=checkout();if(panel.open&&dialogMode==='cart')openPanel('cart',false);}});
+window.addEventListener('storage',e=>{if(e.key==='daniko.cart'){cart=loadCart();header(activeRoute().startsWith('coffee/')?'catalog':activeRoute());if(activeRoute()==='checkout')main.innerHTML=checkout();refreshCartPanel();}});
 startStore();

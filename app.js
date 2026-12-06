@@ -76,16 +76,12 @@ async function startStore() {
   renderRoute();
  } catch {
   main.innerHTML='<section class="wrap empty-state"><h1>Каталог временно недоступен</h1><p>Обновите страницу через несколько минут.</p></section>';
-  header('');footer();
+  header('');
  }
 }
 const belarusIcon = () => photo('belarus-map','icon belarus-map');
 function headerBrand() {
   return '<a class="brand header-brand" href="#home" aria-label="DANIKO — главная"><img src="'+assets('daniko-lockup.svg')+'" width="144" height="108" alt=""></a>';
-}
-function footerBrand() {
-  const shape='<path d="M10 3h47C87 3 103 20 103 43c0 18-8 32-19 38-4 2-8 1-12-3 15-11 20-23 20-38C92 19 79 7 59 7H40c-8 0-11 3-12 11l-5 55c-1 6 1 9 8 10l2 .2v4H0l.5-4 5-.5c6-.5 8-4 8.5-10l5.5-58c.4-5-1-8-7-8h-3z"/><path d="M53 22h31l-.3 4c-6 0-11 2-17 7L42 54l23 24c4 4 7 5 14 5v4H45l.4-4c7-.2 9-3 5-7L30 55l27-23c4-4 3-6-4-6z"/>';
-  return '<a class="brand" href="#home" aria-label="DANIKO — главная"><svg class="brand-symbol" viewBox="0 0 104 90" fill="currentColor" aria-hidden="true">'+shape+'</svg><span class="brand-text"><b>DANIKO</b><small>PREMIUM COFFEE CLUB</small></span></a>';
 }
 function navLink(id,text,active='') {
   const cls='navlink'+(active===id?' active':'');
@@ -98,28 +94,44 @@ function utility(name,label,action,cls='') {
 function header(active) {
   $('#site-header').innerHTML='<div class="wrap site-bar">'+headerBrand()+'<nav class="primary-nav" aria-label="Основное меню">'+nav.map(n=>navLink(...n,active)).join('')+'</nav><div class="utilities"><button class="icon-btn basket" type="button" data-panel="cart" aria-controls="panel" aria-haspopup="dialog" aria-label="Корзина, товаров: '+count()+'">'+icon('bag')+'<span class="badge">'+count()+'</span></button>'+utility('menu','Открыть меню','menu','menu-btn')+'</div></div>';
 }
-function footer() {
-  $('#site-footer').innerHTML='<div class="foot"><div class="wrap foot-inner"><div class="foot-brand">'+footerBrand()+'<p class="copyright">© 2026 DANIKO. Все права защищены.</p></div><nav class="foot-links" aria-label="Меню в подвале"><a href="#catalog">Каталог</a><a href="#about">О нас</a><a href="#process">Процесс обжарки</a><button data-panel="delivery">Доставка и оплата</button><button data-panel="contacts">Контакты</button></nav><div class="foot-end"><div class="made">'+belarusIcon()+'Сделано в Беларуси</div></div></div></div>';
-}
 function roast(level) {
   return '<span class="beans" aria-label="Интенсивность '+level+' из 5">'+Array.from({length:5},(_,i)=>'<svg class="roastbean" viewBox="0 0 18 23" aria-hidden="true"><ellipse cx="9" cy="11.5" rx="7.5" ry="10" transform="rotate(13 9 11.5)" fill="'+(i<level?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.25"/><path d="M9.8 1.8c4.3 7-5.3 11.7-.9 19.5" fill="none" stroke="'+(i<level?'var(--bean-cut,var(--cream))':'currentColor')+'" stroke-width="1.6"/></svg>').join('')+'</span>';
 }
 function sectionHead(title,sub){return '<div class="section-head"><h2>'+title+'</h2><p>'+sub+'</p></div>';}
-function heroCopy(){
-  const item=slides[slide];
+function heroCopy(item){
   const originalTitle=item.title==='Премиальный\nкофе в зернах';
   const heading=originalTitle?item.title.split('\n').map(line=>'<span>'+escapeText(line)+'</span>').join(''):lines(item.title);
   return (item.eyebrow?'<p class="eyebrow">'+escapeText(item.eyebrow)+'</p>':'')+
     '<h1'+(originalTitle?' class="original-hero-title"':'')+'>'+heading+'</h1>'+
     (item.description?'<p class="hero-desc">'+lines(item.description)+'</p>':'')+
-    '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>'+
-    (slides.length>1?'<div class="dots" aria-label="Баннеры">'+slides.map((_,i)=>'<button class="dot '+(i===slide?'selected':'')+'" data-slide="'+i+'" aria-pressed="'+(i===slide)+'" aria-label="Баннер '+(i+1)+'"></button>').join('')+'</div>':'');
+    '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>';
 }
 function hero(){
   if(!slides.length)return '';
-  const item=slides[slide];
-  return '<section class="hero"><div class="wrap hero-inner"><div class="hero-copy">'+heroCopy()+'</div>'+
-    storePhoto(item.photo,'hero-art')+'</div></section>';
+  const copy=slides.map((item,i)=>'<div class="hero-layer'+(i===slide?' is-active':'')+'"'+
+    (i===slide?'':' inert')+'>'+heroCopy(item)+'</div>').join('');
+  const dots=slides.length>1?'<div class="dots" role="group" aria-label="Баннеры">'+slides.map((_,i)=>
+    '<button type="button" class="dot" data-slide="'+i+'" aria-pressed="'+(i===slide)+'" aria-label="Баннер '+(i+1)+'"></button>').join('')+'</div>':'';
+  const photos=[...new Set(slides.map(item=>item.photo))].map(photo=>
+    storePhoto(photo,'hero-art hero-layer'+(photo===slides[slide].photo?' is-active':''))).join('');
+  return '<section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div>'+
+    dots+'</div>'+photos+'</div></section>';
+}
+function selectSlide(index){
+  if(index===slide||!slides[index])return;
+  const hero=$('.hero');
+  const layers=hero.querySelectorAll('.hero-copy-stack > .hero-layer');
+  layers[slide].inert=true;
+  layers[slide].classList.remove('is-active');
+  hero.querySelector('[data-slide="'+slide+'"]').setAttribute('aria-pressed','false');
+  slide=index;
+  layers[slide].inert=false;
+  layers[slide].classList.add('is-active');
+  hero.querySelector('[data-slide="'+slide+'"]').setAttribute('aria-pressed','true');
+  const source=photoUrl(slides[slide].photo);
+  for(const image of hero.querySelectorAll('.hero-art')){
+    image.classList.toggle('is-active',image.getAttribute('src')===source);
+  }
 }
 function coffeeCard(id) {
   const p=catalog[id];
@@ -238,7 +250,7 @@ function renderRoute(){
  }else if(route==='checkout'){main.innerHTML=checkout();title='Оформление заказа';}
  else if(seg[0]==='order'){main.innerHTML=success(id);title='Ваш заказ';}
  else{active=['home','catalog','about','process'].includes(route)?route:'home';main.innerHTML=home();title='Премиальный кофе в зёрнах';}
- header(active);footer();document.title=title+' — DANIKO';
+ header(active);document.title=title+' — DANIKO';
  const target=['catalog','about','process'].includes(route)?document.getElementById(route):null;
  if(target)target.scrollIntoView({behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});
  lastRoute=route;
@@ -272,7 +284,7 @@ document.addEventListener('click',e=>{
  }
  if(d.panel){openPanel(d.panel);return;}
  if(button.hasAttribute('data-close')){closePanel();return;}
- if(d.slide!==undefined){slide=Number(d.slide);$('.hero-art').src=photoUrl(slides[slide].photo);$('.hero-copy').innerHTML=heroCopy();$('.dot.selected').focus();return;}
+ if(d.slide!==undefined){selectSlide(Number(d.slide));return;}
  if(d.picture!==undefined||d.galleryStep!==undefined){refreshPhoto(d.picture!==undefined?Number(d.picture):productState.picture+Number(d.galleryStep));return;}
  if(d.weight){productState.weight=Number(d.weight);updateBuy();return;}
  if(d.qty){

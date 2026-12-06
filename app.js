@@ -34,6 +34,9 @@ let cartVolatile=false;
 let productState={id:'classic',weight:1000,qty:1,picture:0};
 let draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};
 let slide=0;
+const slideDuration=6000;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let slideProgress;
 let lastRoute='';
 let toastTimer;
 const pendingRequests = new Map();
@@ -110,12 +113,13 @@ function hero(){
   if(!slides.length)return '';
   const copy=slides.map((item,i)=>'<div class="hero-layer'+(i===slide?' is-active':'')+'"'+
     (i===slide?'':' inert')+'>'+heroCopy(item)+'</div>').join('');
-  const dots=slides.length>1?'<div class="dots" role="group" aria-label="Баннеры">'+slides.map((_,i)=>
-    '<button type="button" class="dot" data-slide="'+i+'" aria-pressed="'+(i===slide)+'" aria-label="Баннер '+(i+1)+'"></button>').join('')+'</div>':'';
+  const progress=slides.length>1?'<div class="hero-progress" role="group" aria-label="Слайды">'+slides.map((_,i)=>
+    '<button type="button"'+(i<slide?' class="is-complete"':'')+' data-slide="'+i+'" aria-pressed="'+(i===slide)+
+    '" aria-label="Показать слайд '+(i+1)+'"><span aria-hidden="true"></span></button>').join('')+'</div>':'';
   const photos=[...new Set(slides.map(item=>item.photo))].map(photo=>
     storePhoto(photo,'hero-art hero-layer'+(photo===slides[slide].photo?' is-active':''))).join('');
-  return '<section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div>'+
-    dots+'</div>'+photos+'</div></section>';
+  return '<section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div></div>'+
+    photos+progress+'</div></section>';
 }
 function selectSlide(index){
   if(index===slide||!slides[index])return;
@@ -123,15 +127,39 @@ function selectSlide(index){
   const layers=hero.querySelectorAll('.hero-copy-stack > .hero-layer');
   layers[slide].inert=true;
   layers[slide].classList.remove('is-active');
-  hero.querySelector('[data-slide="'+slide+'"]').setAttribute('aria-pressed','false');
   slide=index;
   layers[slide].inert=false;
   layers[slide].classList.add('is-active');
-  hero.querySelector('[data-slide="'+slide+'"]').setAttribute('aria-pressed','true');
+  hero.querySelectorAll('[data-slide]').forEach((button,i)=>{
+    button.setAttribute('aria-pressed',String(i===slide));
+    button.classList.toggle('is-complete',i<slide);
+  });
   const source=photoUrl(slides[slide].photo);
   for(const image of hero.querySelectorAll('.hero-art')){
     image.classList.toggle('is-active',image.getAttribute('src')===source);
   }
+}
+function updateSlidePlayback(focused=document.activeElement){
+  if(!slideProgress||slideProgress.playState==='finished')return;
+  if(document.hidden||focused?.matches('.hero-copy-stack a'))slideProgress.pause();
+  else slideProgress.play();
+}
+function startSlideProgress(){
+  slideProgress?.cancel();
+  slideProgress=null;
+  const fill=$('.hero-progress [aria-pressed="true"] span');
+  if(!fill)return;
+  const animation=fill.animate(
+    [{transform:reducedMotion.matches?'scaleX(1)':'scaleX(0)'},{transform:'scaleX(1)'}],
+    {duration:slideDuration,fill:'forwards'}
+  );
+  slideProgress=animation;
+  animation.onfinish=()=>{
+    if(animation!==slideProgress)return;
+    selectSlide((slide+1)%slides.length);
+    startSlideProgress();
+  };
+  updateSlidePlayback();
 }
 function coffeeCard(id) {
   const p=catalog[id];
@@ -251,6 +279,10 @@ function renderRoute(){
  else if(seg[0]==='order'){main.innerHTML=success(id);title='Ваш заказ';}
  else{active=['home','catalog','about','process'].includes(route)?route:'home';main.innerHTML=home();title='Премиальный кофе в зёрнах';}
  header(active);document.title=title+' — DANIKO';
+ const copyStack=$('.hero-copy-stack');
+ copyStack?.addEventListener('focusin',event=>updateSlidePlayback(event.target));
+ copyStack?.addEventListener('focusout',event=>updateSlidePlayback(event.relatedTarget));
+ startSlideProgress();
  const target=['catalog','about','process'].includes(route)?document.getElementById(route):null;
  if(target)target.scrollIntoView({behavior:'instant'});else window.scrollTo({top:0,behavior:'instant'});
  lastRoute=route;
@@ -284,7 +316,7 @@ document.addEventListener('click',e=>{
  }
  if(d.panel){openPanel(d.panel);return;}
  if(button.hasAttribute('data-close')){closePanel();return;}
- if(d.slide!==undefined){selectSlide(Number(d.slide));return;}
+ if(d.slide!==undefined){selectSlide(Number(d.slide));startSlideProgress();return;}
  if(d.picture!==undefined||d.galleryStep!==undefined){refreshPhoto(d.picture!==undefined?Number(d.picture):productState.picture+Number(d.galleryStep));return;}
  if(d.weight){productState.weight=Number(d.weight);updateBuy();return;}
  if(d.qty){
@@ -377,5 +409,6 @@ document.addEventListener('submit',async e=>{
  cart=[];updateCart();draft={name:'',phone:'',email:'',address:'',zip:'',method:'courier',payment:'card'};location.hash='order/'+order.id;
 });
 window.addEventListener('hashchange',renderRoute);
+document.addEventListener('visibilitychange',()=>updateSlidePlayback());
 window.addEventListener('storage',e=>{if(e.key==='daniko.cart'){cart=loadCart();header(activeRoute().startsWith('coffee/')?'catalog':activeRoute());if(activeRoute()==='checkout')main.innerHTML=checkout();refreshCartPanel();}});
 startStore();

@@ -116,9 +116,17 @@ function sectionHead(title,sub){return '<div class="section-head"><h2>'+title+'<
 function heroCopy(item){
   const originalTitle=item.title==='Премиальный\nкофе в зернах';
   const heading=originalTitle?item.title.split('\n').map(line=>'<span>'+escapeText(line)+'</span>').join(''):lines(item.title);
+  const paragraphs=item.description.split('\n').filter(Boolean);
+  const description=item.target==='catalog'&&!item.photo&&paragraphs.length>1
+    ? '<ul class="hero-blends">'+paragraphs.map(line=>{
+      const separator=line.indexOf(' — ');
+      return '<li>'+(separator<0?escapeText(line):
+        '<strong>'+escapeText(line.slice(0,separator))+'</strong>'+escapeText(line.slice(separator+3)))+'</li>';
+    }).join('')+'</ul>'
+    : item.description?'<p class="hero-desc">'+lines(item.description)+'</p>':'';
   return (item.eyebrow?'<p class="eyebrow">'+escapeText(item.eyebrow)+'</p>':'')+
     '<h1'+(originalTitle?' class="original-hero-title"':'')+'>'+heading+'</h1>'+
-    (item.description?'<p class="hero-desc">'+lines(item.description)+'</p>':'')+
+    description+
     '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>';
 }
 function hero(){
@@ -128,9 +136,9 @@ function hero(){
   const progress=slides.length>1?'<div class="hero-progress" role="group" aria-label="Слайды">'+slides.map((_,i)=>
     '<button type="button"'+(i<slide?' class="is-complete"':'')+' data-slide="'+i+'" aria-pressed="'+(i===slide)+
     '" aria-label="Показать слайд '+(i+1)+'"><span aria-hidden="true"></span></button>').join('')+'</div>':'';
-  const photos=[...new Set(slides.map(item=>item.photo))].map(photo=>
+  const photos=[...new Set(slides.map(item=>item.photo).filter(Boolean))].map(photo=>
     storePhoto(photo,'hero-art hero-layer'+(photo===slides[slide].photo?' is-active':''))).join('');
-  return '<section class="hero"><div class="wrap hero-inner"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div></div>'+
+  return '<section class="hero"><div class="wrap hero-inner'+(photos?'':' is-text-only')+'"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div></div>'+
     photos+progress+'</div></section>';
 }
 function selectSlide(index){
@@ -146,7 +154,8 @@ function selectSlide(index){
     button.setAttribute('aria-pressed',String(i===slide));
     button.classList.toggle('is-complete',i<slide);
   });
-  const source=photoUrl(slides[slide].photo);
+  const photo=slides[slide].photo;
+  const source=photo?photoUrl(photo):null;
   for(const image of hero.querySelectorAll('.hero-art')){
     image.classList.toggle('is-active',image.getAttribute('src')===source);
   }
@@ -209,7 +218,7 @@ function coffeeCard(id) {
     money(p.price)+'<small> / кг</small></strong><span class="circle-arrow">'+icon('arrow')+'</span></div></div></a>';
 }
 
-const aboutStory = '<p>«Данико» — семейная ростерия. Наша история началась в 2012 году. Десять лет спустя, <time datetime="2022-05-22">22.05.2022</time>, мы запустили собственную обжарку. Эта дата стала днём рождения бренда.</p><p>Сегодня мы обжариваем кофе для более чем ста заведений Минска.</p>';
+const aboutStory = '<p>«Данико» — небольшая семейная компания, история которой началась в 2012 году. Десять лет спустя, накопив достаточно знаний, мы запустили собственную обжарку и создали свои бленды кофе из отборных зёрен разных стран.</p><p><time datetime="2022-05-22">22.05.2022</time> стало днём рождения бренда и началом нового этапа в развитии компании.</p>';
 
 function home(){
   return hero()+'<section id="catalog" class="wrap catalog">'+sectionHead('Наш кофе','Три авторских купажа с разным характером — выберите свой идеальный вкус.')+'<div class="cards">'+(Object.keys(catalog).map(coffeeCard).join('')||'<p class="catalog-empty">Кофе скоро появится в каталоге.</p>')+'</div></section><section id="process" class="wrap process">'+sectionHead('Как мы создаём наш кофе','Полный цикл под нашим контролем — от зелёного зерна до ароматной чашки.')+'<div class="steps">'+processSteps.map(([i,t,p])=>'<div class="step"><div class="step-mark">'+icon(i)+'</div><h3>'+t+'</h3><p>'+p+'</p></div>').join('')+'</div></section><section id="about" class="wrap about">'+storePhoto('about-engraving.png','about-art')+'<div class="about-content"><p class="smallcaps">О нас</p><h2>Собственная<br>обжарка в Беларуси</h2>'+aboutStory+'<button class="pill light" data-panel="about">Узнать больше '+icon('arrow')+'</button></div></section><div class="wrap benefits">'+perks.map(([i,t,p])=>'<div class="benefit">'+(i==='map'?belarusIcon():icon(i))+'<div><h3>'+t+'</h3><p>'+p+'</p></div></div>').join('')+'</div>';
@@ -271,11 +280,20 @@ function cartPanelContent(){
   '<div class="cart-panel-total"><span>Итого</span><strong>'+money(total())+'</strong></div>'+
   '<a href="#checkout" class="pill">К оформлению '+icon('arrow')+'</a></div>';
 }
+const contactDetails = '<dl class="contact-details">'+
+ '<div><dt>Телефон</dt><dd><a href="tel:+375293865777">+375 29 386-57-77</a></dd></div>'+
+ '<div><dt>Мессенджеры</dt><dd class="contact-messengers">'+
+ '<a href="viber://chat?number=%2B375293865777">Viber</a> '+
+ '<a href="https://wa.me/375293865777">WhatsApp</a> '+
+ '<a href="https://t.me/+375293865777">Telegram</a> '+
+ '<span>MAX (по номеру телефона)</span></dd></div>'+
+ '<div><dt>Адрес</dt><dd>Республика Беларусь, г. Минск, ул. Аэродромная, 125, пом. 10б</dd></div>'+
+ '<div><dt>E-mail</dt><dd><a href="mailto:Mail@DaniKo.pro">Mail@DaniKo.pro</a></dd></div></dl>';
 function dialogContent(mode) {
  if(mode==='cart')return ['Корзина',cartPanelContent()];
  if(mode==='delivery')return ['Доставка и оплата','<p>Доставляем кофе по Беларуси. При заказе от 50 BYN доставка бесплатна.</p><div class="info-lines"><div><b>Доставка курьером</b><small>1–3 дня · стоимость для заказов до 50 BYN уточняется при подтверждении.</small></div><div><b>Самовывоз</b><small>Бесплатно · адрес и время согласуются при подтверждении.</small></div><div><b>Почта Беларуси</b><small>2–5 дней · укажите почтовый индекс и полный адрес.</small></div><div><b>Способы оплаты</b><small>Банковская карта, перевод по номеру или наложенный платёж.</small></div></div><a class="pill" href="#catalog">Выбрать кофе</a>'];
  if(mode==='about')return ['О нас',aboutStory+'<p>Мы отбираем зелёное зерно, обжариваем его небольшими партиями и сразу охлаждаем. Затем герметично упаковываем кофе, чтобы сохранить аромат.</p><a class="pill" href="#catalog">Познакомиться с купажами</a>'];
- return ['Контакты','<p>Вопрос о кофе или заказе?</p><form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>'+(phpStore?'':'<p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p>')+'<button class="pill" type="submit">'+(phpStore?'Отправить обращение':'Сохранить обращение')+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
+ return ['Контакты',contactDetails+'<form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>'+(phpStore?'':'<p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p>')+'<button class="pill" type="submit">'+(phpStore?'Отправить обращение':'Сохранить обращение')+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
 }
 function openPanel(mode){
  const [title,body]=dialogContent(mode);

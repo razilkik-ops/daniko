@@ -122,30 +122,39 @@
   ],
   "slides": [
     {
-      "eyebrow": "Свежая обжарка из Беларуси",
-      "title": "Премиальный\nкофе в зернах",
-      "description": "Авторская обжарка. Отборные зёрна.\nЧистый вкус без компромиссов.",
+      "eyebrow": "",
+      "title": "Наши бленды",
+      "description": "ORO — 100% мягкая арабика\nCLASSIC — 80% арабика, 20% робуста. Классический сбалансированный бленд.\nSTRONG — 50% арабика, 50% робуста. Насыщенность и крепость для настоящих ценителей итальянских смесей.",
       "label": "Выбрать кофе",
       "target": "catalog",
-      "photo": "hero-branch-full.webp",
+      "photo": "",
       "enabled": true
     },
     {
-      "eyebrow": "Купаж из 100% арабики",
-      "title": "Мягкий\nи ароматный",
-      "description": "Oro — золотой купаж с благородной\nкислинкой и мягким послевкусием.",
+      "eyebrow": "",
+      "title": "ORO",
+      "description": "100% арабика\nЗолотой стандарт арабики.",
       "label": "Открыть Oro",
       "target": "coffee/oro",
-      "photo": "hero-branch-full.webp",
+      "photo": "",
       "enabled": true
     },
     {
-      "eyebrow": "Интенсивная обжарка",
-      "title": "Насыщенный\nи крепкий",
-      "description": "Strong — плотный эспрессо\nдля выразительного начала дня.",
+      "eyebrow": "",
+      "title": "CLASSIC",
+      "description": "80% арабика, 20% робуста",
+      "label": "Открыть Classic",
+      "target": "coffee/classic",
+      "photo": "",
+      "enabled": true
+    },
+    {
+      "eyebrow": "",
+      "title": "STRONG",
+      "description": "50% арабика, 50% робуста",
       "label": "Открыть Strong",
       "target": "coffee/strong",
-      "photo": "hero-branch-full.webp",
+      "photo": "",
       "enabled": true
     }
   ]

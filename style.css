@@ -444,16 +444,6 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
     mix-blend-mode: screen;
   }
 
-  .original-pack .card-pack {
-    width: 52.4%;
-    height: 95.1%;
-    bottom: .15%;
-    object-fit: fill;
-  }
-
-  .oro.original-pack .card-pack { width: 53.8%; }
-  .strong.original-pack .card-pack { width: 52.1%; }
-
   .steps {
     margin-inline: 1.5%;
     margin-top: clamp(15px, 1.56vw, 25px);

@@ -203,8 +203,7 @@ function bindSlideSwipes(hero){
 }
 function coffeeCard(id) {
   const p=catalog[id];
-  const packType = p.photos[0]===id+'.webp' && ['classic','oro','strong'].includes(id) ? ' original-pack' : '';
-  return '<a class="coffee-card '+p.theme+packType+'" href="#coffee/'+id+'" aria-label="Кофе '+escapeText(p.name)+', подробнее"><div class="card-art">'+
+  return '<a class="coffee-card '+p.theme+'" href="#coffee/'+id+'" aria-label="Кофе '+escapeText(p.name)+', подробнее"><div class="card-art">'+
     productPhoto(id,'card-pack','Упаковка кофе DANIKO '+p.name)+'</div><div class="card-copy"><h3>'+escapeText(p.name.toUpperCase())+'</h3><p>'+
     lines(p.card)+'</p>'+roast(p.roast)+'<span class="roast-name">'+escapeText(p.roastName)+'</span><div class="card-price"><strong>от '+
     money(p.price)+'<small> / кг</small></strong><span class="circle-arrow">'+icon('arrow')+'</span></div></div></a>';

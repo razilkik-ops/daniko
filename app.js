@@ -116,7 +116,7 @@ function sectionHead(title,sub){return '<div class="section-head"><h2>'+title+'<
 function heroCopy(item){
   const originalTitle=item.title==='Премиальный\nкофе в зернах';
   const heading=originalTitle?item.title.split('\n').map(line=>'<span>'+escapeText(line)+'</span>').join(''):lines(item.title);
-  const paragraphs=item.description.split('\n').filter(Boolean);
+  const paragraphs=(item.description||'').split('\n').filter(Boolean);
   const description=item.target==='catalog'&&!item.photo&&paragraphs.length>1
     ? '<ul class="hero-blends">'+paragraphs.map(line=>{
       const separator=line.indexOf(' — ');
@@ -129,6 +129,12 @@ function heroCopy(item){
     description+
     '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>';
 }
+function heroPhotos(item){
+  if(item.showCatalogPhotos&&item.target==='catalog'){
+    return Object.values(catalog).slice(0,3).map(product=>product.photos[0]);
+  }
+  return item.photo?[item.photo]:[];
+}
 function hero(){
   if(!slides.length)return '';
   const copy=slides.map((item,i)=>'<div class="hero-layer'+(i===slide?' is-active':'')+'"'+
@@ -136,10 +142,12 @@ function hero(){
   const progress=slides.length>1?'<div class="hero-progress" role="group" aria-label="Слайды">'+slides.map((_,i)=>
     '<button type="button"'+(i<slide?' class="is-complete"':'')+' data-slide="'+i+'" aria-pressed="'+(i===slide)+
     '" aria-label="Показать слайд '+(i+1)+'"><span aria-hidden="true"></span></button>').join('')+'</div>':'';
-  const photos=[...new Set(slides.map(item=>item.photo).filter(Boolean))].map(photo=>
-    storePhoto(photo,'hero-art hero-layer'+(photo===slides[slide].photo?' is-active':''))).join('');
-  return '<section class="hero"><div class="wrap hero-inner'+(photos?'':' is-text-only')+'"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div></div>'+
-    photos+progress+'</div></section>';
+  const photos=slides.map(heroPhotos);
+  const art=photos.some(items=>items.length)?'<div class="hero-art" aria-hidden="true">'+photos.map((items,i)=>
+    '<div class="hero-layer'+(i===slide?' is-active':'')+(items.length>1?' is-assortment':'')+'">'+
+    items.map(name=>storePhoto(name)).join('')+'</div>').join('')+'</div>':'';
+  return '<section class="hero"><div class="wrap hero-inner'+(art?'':' is-text-only')+'"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div></div>'+
+    art+progress+'</div></section>';
 }
 function selectSlide(index){
   if(index===slide||!slides[index])return;
@@ -154,11 +162,9 @@ function selectSlide(index){
     button.setAttribute('aria-pressed',String(i===slide));
     button.classList.toggle('is-complete',i<slide);
   });
-  const photo=slides[slide].photo;
-  const source=photo?photoUrl(photo):null;
-  for(const image of hero.querySelectorAll('.hero-art')){
-    image.classList.toggle('is-active',image.getAttribute('src')===source);
-  }
+  hero.querySelectorAll('.hero-art > .hero-layer').forEach((layer,i)=>{
+    layer.classList.toggle('is-active',i===slide);
+  });
 }
 function updateSlidePlayback(focused=document.activeElement){
   if(!slideProgress||slideProgress.playState==='finished')return;

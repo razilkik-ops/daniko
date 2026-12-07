@@ -128,7 +128,8 @@
       "label": "Выбрать кофе",
       "target": "catalog",
       "photo": "",
-      "enabled": true
+      "enabled": true,
+      "showCatalogPhotos": true
     },
     {
       "eyebrow": "",
@@ -136,7 +137,7 @@
       "description": "100% арабика\nЗолотой стандарт арабики.",
       "label": "Открыть Oro",
       "target": "coffee/oro",
-      "photo": "",
+      "photo": "oro.webp",
       "enabled": true
     },
     {
@@ -145,7 +146,7 @@
       "description": "80% арабика, 20% робуста",
       "label": "Открыть Classic",
       "target": "coffee/classic",
-      "photo": "",
+      "photo": "classic.webp",
       "enabled": true
     },
     {
@@ -154,7 +155,7 @@
       "description": "50% арабика, 50% робуста",
       "label": "Открыть Strong",
       "target": "coffee/strong",
-      "photo": "",
+      "photo": "strong.webp",
       "enabled": true
     }
   ]

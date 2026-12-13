@@ -112,6 +112,7 @@ function roast(level) {
 }
 function sectionHead(title,sub){return '<div class="section-head"><h2>'+title+'</h2><p>'+sub+'</p></div>';}
 function heroCopy(item){
+  const isBlend=item.target.startsWith('coffee/');
   const originalTitle=item.title==='Премиальный\nкофе в зернах';
   const heading=originalTitle?item.title.split('\n').map(line=>'<span>'+escapeText(line)+'</span>').join(''):lines(item.title);
   const paragraphs=(item.description||'').split('\n').filter(Boolean);
@@ -123,11 +124,10 @@ function heroCopy(item){
     }).join('')+'</ul>'
     : item.description?'<p class="hero-desc">'+lines(item.description)+'</p>':'';
   return (item.eyebrow?'<p class="eyebrow">'+escapeText(item.eyebrow)+'</p>':'')+
+    (isBlend ? '<p class="hero-intro"><strong>«DANIKO»</strong> — бренд, созданный <time datetime="2022-05-22">22.05.2022 года</time> семейной мануфактурой по обжарке кофе.</p>' : '')+
     '<h1'+(originalTitle?' class="original-hero-title"':'')+'>'+heading+'</h1>'+
     description+
-    (item.target.startsWith('coffee/') ? '<div class="hero-story">'+
-      '<p><strong>DANIKO</strong> — бренд нашей семейной мануфактуры по обжарке кофе. Мы создали его <time datetime="2022-05-22">22 мая 2022 года</time>.</p>'+
-      '<p>Кофейные зёрна от влюблённых в кофе — для истинных любителей кофейных напитков!</p></div>' : '')+
+    (isBlend ? '<p class="hero-story">Кофейные зёрна от влюблённых в кофе — для истинных любителей кофейных напитков!</p>' : '')+
     '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>';
 }
 function heroPhotos(item){

@@ -124,17 +124,18 @@
   min-height: 0;
 }
 
-.hero-story {
+.hero-intro, .hero-story {
   max-width: 46ch;
-  margin-top: 1em;
-  padding-top: .9em;
-  border-top: 1px solid var(--line);
   font-size: clamp(15px, 1.2vw, 19px);
   line-height: 1.45;
   text-wrap: pretty;
 }
-.hero-story p + p { margin-top: .55em; }
-.hero-story time { white-space: nowrap; }
+.hero-intro time { white-space: nowrap; }
+.hero-story {
+  margin-top: 1em;
+  padding-top: .9em;
+  border-top: 1px solid var(--line);
+}
 .hero-desc { font-weight: 550; }
 
 .hero-blends {
@@ -398,8 +399,8 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
   }
 
   .hero-copy-stack > .hero-layer { align-self: start; }
-  .hero-blends, .hero-story { font-size: clamp(14px, 3.9vw, 16px); line-height: 1.38; }
-  .hero-story { max-width: none; }
+  .hero-blends, .hero-intro, .hero-story { font-size: clamp(14px, 3.9vw, 16px); line-height: 1.38; }
+  .hero-intro, .hero-story { max-width: none; }
   .hero-art {
     grid-area: 2 / 1;
     justify-self: center;

@@ -1021,3 +1021,47 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
     mask-composite: add;
   }
 }
+
+/* Оформление заказа и кабинет */
+.foot-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:8px 26px;margin-bottom:8px}
+.foot-actions>* {padding:6px 0;text-decoration:underline;text-underline-offset:4px}
+.guide-link,.account-link,.account-box .text-button,.panel-bottom .text-button {font-size:clamp(14px,1.2vw,18px);margin:14px 0}
+.order-entry,.account-box {min-width:0;width:100%;overflow-wrap:anywhere}
+.account-page {padding-bottom:clamp(45px,6vw,92px)}
+.account-box {max-width:570px;margin:32px auto}
+.account-box h1 {font-size:clamp(30px,3vw,48px);margin-bottom:24px}
+.order-switch {display:flex;padding:5px;border-radius:26px;background:#eddfe8;margin:0 0 22px}
+.order-switch button {flex:1;min-height:44px;font-weight:600;font-size:clamp(13px,1.17vw,17px);border-radius:24px;padding:7px}
+.order-switch [aria-pressed=true] {background:var(--ink);color:white}
+.buyer-form,.company-fields:not([hidden]) {display:grid;gap:15px;min-width:0}
+.buyer-form {margin-top:20px;max-width:570px;font-size:clamp(15px,1.12vw,18px);grid-template-columns:minmax(0,1fr)}
+.buyer-form fieldset {border:0;min-width:0;padding:0;margin:0}
+.buyer-types legend {font-weight:600;padding:0;margin-bottom:6px}
+.buyer-types label {display:inline-flex;align-items:center;gap:6px;margin:6px 16px 6px 0;cursor:pointer}
+.buyer-types input {accent-color:var(--ink);width:18px;height:18px;margin:0}
+.buyer-form .plain-input {display:block;margin-top:6px;font-size:16px;background:#fff9fc70}
+.buyer-form button {justify-self:start}
+.buyer-form [hidden],.buyer-form p:empty {display:none}
+.buyer-info {margin-bottom:22px;border-left:3px solid var(--ink);padding-left:17px}
+.buyer-info p {margin:5px 0;font-size:.92em}
+.demo-info,.code-hint {padding:12px 16px;border-radius:13px;font-size:14px;line-height:1.55;background:#efe5ed;margin-bottom:18px}
+.code-hint {margin-bottom:0;font-weight:600}
+.cash-note {display:flex;align-items:center;gap:10px;font-weight:600;font-size:clamp(14px,1.2vw,18px);margin:15px 0}
+.order-entry h2 {margin:24px 0 10px}
+.form-section:last-child .choice-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:850px){
+ .checkout-grid {grid-template-columns:minmax(0,1fr)}
+ .order-entry {width:100%}
+ .account-box {margin-top:20px}
+}
+.guide-link + .guide-link {margin-left:20px}
+.offer-copy {overflow-wrap:anywhere;line-height:1.55;font-size:16px}
+.quick-total {font-size:15px;line-height:1.55}
+.quick-total strong {white-space:nowrap}
+@media(max-width:600px){
+ .checkout-branch {right:-18%;top:32px;width:42%;opacity:.18}
+ .checkout-heading h1 {font-size:clamp(34px,10.6vw,46px)}
+ .checkout-heading {margin-bottom:12px}
+ .checkout-heading .guide-link {font-size:clamp(12px,3.55vw,15px)}
+ .guide-link + .guide-link {margin-left:14px}
+}

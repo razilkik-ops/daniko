@@ -145,7 +145,7 @@ function hero(){
     '" aria-label="Показать слайд '+(i+1)+'"><span aria-hidden="true"></span></button>').join('')+'</div>':'';
   const photos=slides.map(heroPhotos);
   const art=photos.some(items=>items.length)?'<div class="hero-art" aria-hidden="true">'+photos.map((items,i)=>
-    '<div class="hero-layer'+(i===slide?' is-active':'')+(items.length>1?' is-assortment':'')+'">'+
+    '<div data-blend="'+escapeText(slides[i].target)+'" class="hero-layer'+(i===slide?' is-active':'')+(items.length>1?' is-assortment':'')+'">'+
     items.map(name=>storePhoto(name)).join('')+'</div>').join('')+'</div>':'';
   return '<section class="hero"><div class="wrap hero-inner'+(art?'':' is-text-only')+'"><div class="hero-copy"><div class="hero-copy-stack">'+copy+'</div></div>'+
     art+progress+'</div></section>';

@@ -966,3 +966,57 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
     font-size: clamp(11px, 1.09vw, 17.5px);
   }
 }
+
+/* Иллюстрация на слайдах */
+.hero {
+  overflow: clip;
+  isolation: isolate;
+}
+.hero-art {
+  position: relative;
+  z-index: -1;
+  --sky: #ffda84;
+  --tone: saturate(.72);
+}
+.hero-art:has(.is-active[data-blend="coffee/oro"]) { --tone: saturate(1.15); }
+.hero-art:has(.is-active[data-blend="coffee/classic"]) { --tone: hue-rotate(-133deg) saturate(.65); }
+.hero-art:has(.is-active[data-blend="coffee/strong"]) { --tone: hue-rotate(-165deg) saturate(.26) brightness(.93); }
+.hero-art::before, .hero-art::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  z-index: -1;
+}
+.hero-art::before {
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: 168%;
+  height: 121%;
+  background: url('assets/estate-sun.svg') center / auto 98% no-repeat,
+              radial-gradient(ellipse closest-side, var(--sky), transparent);
+  opacity: .63;
+  filter: var(--tone);
+  mask-image: linear-gradient(black 33%, transparent 76%);
+  transition: filter .6s ease;
+}
+.hero-art::after {
+  width: 156%;
+  aspect-ratio: 2098 / 749;
+  bottom: -11%;
+  transform: translateX(-50%);
+  background: url('assets/coffee-estate.webp') center / contain no-repeat;
+  opacity: .46;
+  mask-image: linear-gradient(90deg, transparent 13%, black 32%),
+              linear-gradient(0deg, transparent, black 24%);
+  mask-composite: intersect;
+}
+@media (max-width: 700px) {
+  .hero-art { margin-top: 12px; }
+  .hero-art::before { width: 160%; height: 117%; top: 52%; }
+  .hero-art::after {
+    width: 156%;
+    bottom: -4%;
+    mask-image: linear-gradient(0deg, transparent, black 23%);
+    mask-composite: add;
+  }
+}

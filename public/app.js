@@ -39,6 +39,8 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let slideProgress;
 let slideTouch;
 let lastRoute='';
+let accountFrom='home';
+const accountRoutes=['account','signin','register'];
 let toastTimer;
 const pendingRequests = new Map();
 const main=$('#content'), panel=$('#panel');
@@ -286,9 +288,9 @@ function summary(){
 function emptyCart(page=false){
  return (page?'<section class="wrap empty-state">'+icon('bag')+'<h1>Корзина пока пуста</h1>':'<p>Корзина пока пуста.</p>')+'<p>Выберите купаж и вес упаковки в каталоге.</p><a class="pill" href="#catalog">Выбрать кофе '+icon('arrow')+'</a>'+(page?'</section>':'');
 }
-let buyer=null, checkoutMode='quick', authMode='register';
+let buyer=null, checkoutMode='quick';
 const cashNotice='<p class="cash-note">'+icon('card')+'При доставке наличные не принимаем.</p>';
-const smsNote=()=>smsReady?'':'<p class="demo-info">Подключаем SMS.by. Пока можно заказать кофе без регистрации через «Заполнить данные».</p>';
+const smsNote=()=>smsReady?'':'<p class="demo-info">Вход и регистрация временно недоступны. Чтобы заказать кофе без SMS, выберите «Заполнить данные» при оформлении.</p>';
 function orderHistory(){
  if(!buyer?.orders?.length)return '<div class="loyalty-card"><h2>Мои заказы</h2><p>Здесь появится ваш первый заказ.</p></div>';
  return '<section class="loyalty-card history"><h2>Мои заказы</h2>'+buyer.orders.map(o=>
@@ -297,6 +299,7 @@ function orderHistory(){
 }
 function setBuyer(value){
  buyer=value;
+ $('.profile-link').title=buyer?'Личный кабинет':'Вход или регистрация';
  checkoutMode=buyer||!smsReady?'full':'quick';
  draft={name:buyer?.name||'',phone:buyer?.phone||'',email:buyer?.email||'',address:'',zip:'',method:'courier',payment:'card'};
 }
@@ -327,10 +330,10 @@ function otpForm(mode){
   '<button class="text-button" type="button" data-resend hidden>Получить новый код</button>'+
   '<p class="feedback" role="alert"></p></form>';
 }
-function account(){
- return '<section class="wrap account-page">'+crumbs([['home','Главная'],['','Личный кабинет']])+'<div class="account-box"><h1>Личный кабинет</h1>'+smsNote()+
+function account(authMode,title){
+ return '<section class="wrap account-page"><div class="account-box"><a class="account-back" href="#'+escapeText(accountFrom)+'">'+icon('arrow')+'Назад</a><h1>'+title+'</h1>'+smsNote()+
   (buyer?buyerSummary()+loyaltyCard()+orderHistory()+'<a class="pill" href="'+(cart.length?'#checkout':'#catalog')+'">'+(cart.length?'К оформлению заказа':'Выбрать кофе')+'</a>':
-  switcher(authMode,[['register','Регистрация'],['signin','Вход']])+otpForm(authMode)+(cart.length?'<a class="text-button" href="#checkout">Вернуться к заказу</a>':''))+'</div></section>';
+  switcher(authMode,[['signin','Вход'],['register','Регистрация']])+otpForm(authMode)+(cart.length?'<a class="text-button" href="#checkout">Вернуться к заказу</a>':''))+'</div></section>';
 }
 function checkoutEntry(){
  const mode=buyer?buyerSummary():switcher(checkoutMode,[['quick','По телефону'],['full','Заполнить данные']]);
@@ -370,7 +373,7 @@ async function handleCode(form,resend=false){
    return;
   }
   setBuyer((await callApi('buyer',{purpose,...data})).buyer);
-  if(cart.length)location.hash='checkout';else renderRoute();
+  if(cart.length&&accountFrom==='checkout')location.hash='checkout';else renderRoute();
  }catch(error){feedback.textContent=error.message;}
  finally{button.disabled=false;}
 }
@@ -459,7 +462,15 @@ function renderRoute(){
  if(seg[0]==='coffee'&&Object.hasOwn(catalog,id)){
   if(lastRoute!==route)productState={id,weight:catalog[id].weights.includes(1000)?1000:catalog[id].weights[0],qty:1,picture:0};
   main.innerHTML=product(id);active='catalog';title=catalog[id].name+' — кофе в зёрнах';
- }else if(route==='account'){main.innerHTML=account();title='Личный кабинет';}
+ }else if(accountRoutes.includes(route)){
+  if(!accountRoutes.includes(lastRoute)){
+   accountFrom=['checkout','catalog','about','process'].includes(lastRoute)||lastRoute.startsWith('coffee/')?lastRoute:'home';
+  }
+  if(buyer&&route!=='account'){history.replaceState(null,'','#account');route='account';}
+  const mode=route==='register'?'register':'signin';
+  title=buyer?'Личный кабинет':mode==='signin'?'Вход в личный кабинет':'Регистрация';
+  main.innerHTML=account(mode,title);
+ }
  else if(route==='checkout'){main.innerHTML=checkout();title='Оформление заказа';}
  else if(seg[0]==='order'){main.innerHTML=success(id);title='Ваш заказ';}
  else{active=['home','catalog','about','process'].includes(route)?route:'home';main.innerHTML=home();title='Премиальный кофе в зёрнах';}
@@ -504,11 +515,22 @@ document.addEventListener('click',e=>{
   if(target==='#content'){e.preventDefault();main.focus();return;}
   if(panel.open)closePanel();
   if(target==='#cart'){e.preventDefault();openPanel('cart');return;}
+  if(button.matches('.profile-link')&&accountRoutes.includes(activeRoute())){
+   e.preventDefault();window.scrollTo({top:0,behavior:'instant'});return;
+  }
+  if(target===location.hash&&accountRoutes.includes(activeRoute())){
+   e.preventDefault();window.scrollTo({top:0,behavior:'instant'});return;
+  }
   if(target===location.hash||(!location.hash&&target==='#home')){e.preventDefault();renderRoute();}
   return;
  }
  if(d.mode){
-  if(activeRoute()==='account'){authMode=d.mode;main.innerHTML=account();}
+  if(d.mode==='register'||d.mode==='signin'){
+   if(button.getAttribute('aria-pressed')==='true')return;
+   history.replaceState(null,'','#'+d.mode);
+   renderRoute();
+   document.querySelector('[data-mode="'+d.mode+'"]').focus({preventScroll:true});
+  }
   else{checkoutMode=d.mode;$('.order-entry').innerHTML=checkoutEntry();$('.summary-card').innerHTML=summary();}
   return;
  }

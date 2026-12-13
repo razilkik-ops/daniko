@@ -1,0 +1,32 @@
+{
+  "name": "daniko-node",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "prisma generate",
+    "migrate": "prisma migrate deploy",
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bcryptjs": "3.0.3",
+    "dotenv": "17.4.2",
+    "ejs": "3.1.10",
+    "express": "5.3.0",
+    "helmet": "8.3.1",
+    "multer": "2.5.0",
+    "pg": "8.23.1",
+    "prisma": "7.10.1",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  }
+}

@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: daniko-coffee
+    runtime: node
+    branch: render-node
+    region: frankfurt
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run migrate && npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.1
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: daniko-postgres
+          property: connectionString
+      - key: APP_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        generateValue: true
+databases:
+  - name: daniko-postgres
+    plan: free
+    region: frankfurt
+    databaseName: daniko
+    postgresMajorVersion: "18"
+    ipAllowList: []

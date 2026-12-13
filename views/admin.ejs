@@ -1,0 +1,26 @@
+<main class="admin-area" id="content" tabindex="-1">
+  <div class="top">
+    <img src="assets/daniko-lockup.svg" alt="DANIKO" width="57" height="43">
+    <strong>Управление сайтом</strong>
+    <a href="./" target="_blank" rel="noopener">Открыть сайт</a>
+    <button id="logout" type="button" class="quiet" hidden>Выйти</button>
+  </div>
+  <div class="admin-body">
+    <form id="login" class="login" hidden>
+      <h1>Вход в админ-панель</h1>
+      <label>Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+      <button type="submit">Войти</button>
+      <p class="feedback" aria-live="polite"></p>
+    </form>
+    <div id="workspace" hidden>
+      <nav class="tabs" aria-label="Разделы управления">
+        <button type="button" data-tab="products">Каталог</button>
+        <button type="button" data-tab="slides">Слайдер</button>
+        <button type="button" data-tab="orders">Заявки</button>
+        <button type="button" data-tab="telegram">Telegram</button>
+      </nav>
+      <section id="workspace-content" aria-live="off"></section>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </div>
+</main>

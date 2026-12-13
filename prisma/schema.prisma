@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BuyerType {
+  person
+  business
+}
+
+model Buyer {
+  id           String     @id @default(uuid()) @db.Uuid
+  phone        String     @unique
+  type         BuyerType
+  name         String
+  email        String
+  company      String?
+  unp          String?
+  legalAddress String?
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  orders       Purchase[]
+}
+
+model Session {
+  digest    String   @id
+  buyerId   String?  @db.Uuid
+  buyer     Buyer?   @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  admin     Boolean  @default(false)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model Challenge {
+  digest    String   @id
+  phone     String
+  purpose   String
+  codeHash  String
+  attempts  Int      @default(5)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model Throttle {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model Purchase {
+  id          String    @id @db.Uuid
+  kind        String
+  fingerprint String
+  buyerId     String?   @db.Uuid
+  buyer       Buyer?    @relation(fields: [buyerId], references: [id])
+  subtotal    BigInt    @default(0)
+  paid        Boolean   @default(false)
+  payload     Json
+  telegram    String    @default("pending")
+  attemptedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([buyerId, paid])
+  @@index([createdAt])
+}
+
+model Catalog {
+  id       Int  @id @default(1)
+  revision Int  @default(0)
+  data     Json
+}
+
+model Media {
+  id    String @id
+  bytes Bytes
+}
+
+model Setting {
+  key   String @id
+  value String
+}

@@ -1070,3 +1070,6 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
 .loyalty-card p {font-size:clamp(14px,1.1vw,17px);margin-top:9px;line-height:1.55}
 .loyalty-card .text-button {font-size:15px;margin:14px 0 0}
 .summary-line.discount {color:#55306d;font-weight:600;display:flex;justify-content:space-between}
+.history details{padding-block:14px;border-bottom:1px solid var(--line);font-size:clamp(14px,1.1vw,17px)}
+.history summary{font-weight:600;cursor:pointer}
+.history details:last-child{border:0}

@@ -2,7 +2,7 @@
 
 const $ = selector => document.querySelector(selector);
 const assets = name => 'assets/' + name + (['oro.webp','strong.webp'].includes(name) ? '?v=white-1213' : '');
-const phpStore = document.querySelector('meta[name="daniko-mode"]')?.content === 'php';
+let smsReady=false;
 let catalog = Object.create(null);
 let slides = [];
 let approvedOffer='';
@@ -52,13 +52,13 @@ const count = () => cart.reduce((sum,i)=>sum+i.qty,0);
 const shipping = () => checkoutMode==='full'&&draft.method==='pickup'?'Бесплатно':'При подтверждении';
 const escapeText = text => String(text).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const lines = text => escapeText(text).replace(/\r?\n/g,'<br>');
-const photoUrl = name => name.startsWith('media:') ? 'api.php?action=image&id='+encodeURIComponent(name.slice(6)) : assets(name);
+const photoUrl = name => name.startsWith('media:') ? '/api?action=image&id='+encodeURIComponent(name.slice(6)) : assets(name);
 const storePhoto = (name,cls='',alt='') => '<img class="'+cls+'" src="'+escapeText(photoUrl(name))+'" alt="'+escapeText(alt)+'" draggable="false">';
 const photo = (name,cls='',alt='') => storePhoto(name+'.webp',cls,alt);
 const productPhoto = (id,cls='',alt='') => storePhoto(catalog[id].photos[0],cls,alt);
 
 async function callApi(action, body) {
- const response = await fetch('api.php?action='+action, body === undefined ? {cache:'no-store'} : {
+ const response = await fetch('/api?action='+action, body === undefined ? {cache:'no-store'} : {
   method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(16000)
  });
  if (!response.headers.get('content-type')?.includes('application/json')) {
@@ -71,11 +71,8 @@ async function callApi(action, body) {
 
 async function startStore() {
  try {
-  const state = globalThis.DANIKO_DEFAULTS || (phpStore ? await callApi('store') :
-   await fetch('catalog.json?v=daniko-1213',{cache:'no-cache'}).then(response=>{
-    if(!response.ok) throw new Error('Каталог недоступен.');
-    return response.json();
-   }));
+  const state=await callApi('store');
+  smsReady=state.smsReady;
   catalog=Object.create(null);
   for(const entry of state.products) if(entry.enabled) catalog[entry.id]=entry;
   slides=state.slides.filter(entry=>entry.enabled);
@@ -83,6 +80,8 @@ async function startStore() {
   setBuyer(state.buyer||null);
   cart=loadCart();
   renderRoute();
+  const initial=location.hash.slice(1);
+  if(['guide','delivery','contacts','offer','loyalty','cart-panel'].includes(initial))openPanel(initial==='cart-panel'?'cart':initial);
  } catch {
   main.innerHTML='<section class="wrap empty-state"><h1>Каталог временно недоступен</h1><p>Обновите страницу через несколько минут.</p></section>';
   header('');
@@ -288,13 +287,17 @@ function emptyCart(page=false){
  return (page?'<section class="wrap empty-state">'+icon('bag')+'<h1>Корзина пока пуста</h1>':'<p>Корзина пока пуста.</p>')+'<p>Выберите купаж и вес упаковки в каталоге.</p><a class="pill" href="#catalog">Выбрать кофе '+icon('arrow')+'</a>'+(page?'</section>':'');
 }
 let buyer=null, checkoutMode='quick', authMode='register';
-const demoBuyers=new Map();
-let demoChallenge;
 const cashNotice='<p class="cash-note">'+icon('card')+'При доставке наличные не принимаем.</p>';
-const demoNote=phpStore?'':'<p class="demo-info">Деморежим. SMS и заказы не отправляются. Используйте вымышленные данные. Профиль действует до перезагрузки страницы.</p>';
+const smsNote=()=>smsReady?'':'<p class="demo-info">Подключаем SMS.by. Пока можно заказать кофе без регистрации через «Заполнить данные».</p>';
+function orderHistory(){
+ if(!buyer?.orders?.length)return '<div class="loyalty-card"><h2>Мои заказы</h2><p>Здесь появится ваш первый заказ.</p></div>';
+ return '<section class="loyalty-card history"><h2>Мои заказы</h2>'+buyer.orders.map(o=>
+  '<details><summary>'+new Date(o.createdAt).toLocaleDateString('ru-RU')+' · '+money(o.total)+' · '+(o.paid?'Оплачен':'Ожидает оплаты')+'</summary><p>№ '+escapeText(o.id)+'</p>'+
+  o.items.map(i=>'<p>'+escapeText(i.name)+' · '+i.weight+' г × '+i.qty+'</p>').join('')+'</details>').join('')+'</section>';
+}
 function setBuyer(value){
  buyer=value;
- checkoutMode=buyer?'full':'quick';
+ checkoutMode=buyer||!smsReady?'full':'quick';
  draft={name:buyer?.name||'',phone:buyer?.phone||'',email:buyer?.email||'',address:'',zip:'',method:'courier',payment:'card'};
 }
 function buyerSummary(){
@@ -320,19 +323,19 @@ function otpForm(mode){
   (mode==='quick'?'<p class="quick-total">За кофе <strong>'+money(total())+'</strong> без учёта доставки</p>':'')+
   '<label>Телефон<input class="plain-input" type="tel" name="phone" placeholder="+375 (__) ___-__-__" autocomplete="tel" maxlength="30" required></label>'+
   '<label hidden>Код из SMS<input class="plain-input" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 цифр" required disabled></label>'+
-  '<p class="code-hint" role="status"></p><button class="pill" type="submit">Получить код '+icon('arrow')+'</button>'+
+  '<p class="code-hint" role="status"></p><button class="pill" type="submit" '+(smsReady?'':'disabled')+'>Получить код '+icon('arrow')+'</button>'+
   '<button class="text-button" type="button" data-resend hidden>Получить новый код</button>'+
   '<p class="feedback" role="alert"></p></form>';
 }
 function account(){
- return '<section class="wrap account-page">'+crumbs([['home','Главная'],['','Личный кабинет']])+'<div class="account-box"><h1>Личный кабинет</h1>'+demoNote+
-  (buyer?buyerSummary()+loyaltyCard()+'<a class="pill" href="'+(cart.length?'#checkout':'#catalog')+'">'+(cart.length?'К оформлению заказа':'Выбрать кофе')+'</a>':
+ return '<section class="wrap account-page">'+crumbs([['home','Главная'],['','Личный кабинет']])+'<div class="account-box"><h1>Личный кабинет</h1>'+smsNote()+
+  (buyer?buyerSummary()+loyaltyCard()+orderHistory()+'<a class="pill" href="'+(cart.length?'#checkout':'#catalog')+'">'+(cart.length?'К оформлению заказа':'Выбрать кофе')+'</a>':
   switcher(authMode,[['register','Регистрация'],['signin','Вход']])+otpForm(authMode)+(cart.length?'<a class="text-button" href="#checkout">Вернуться к заказу</a>':''))+'</div></section>';
 }
 function checkoutEntry(){
  const mode=buyer?buyerSummary():switcher(checkoutMode,[['quick','По телефону'],['full','Заполнить данные']]);
  const details=checkoutMode==='quick'?'<h2>Быстрый заказ</h2><p>Подтвердите телефон кодом из SMS. Мы перезвоним, чтобы согласовать доставку и оплату.</p>'+otpForm('quick'):fullCheckout();
- return mode+(checkoutMode==='quick'?cashNotice:'')+demoNote+details+(buyer?'':'<a class="text-button account-link" href="#account">Войти или зарегистрироваться</a>');
+ return mode+(checkoutMode==='quick'?cashNotice:'')+smsNote()+details+(buyer?'':'<a class="text-button account-link" href="#account">Войти или зарегистрироваться</a>');
 }
 function showCodeStep(form,hint){
  const code=form.elements.code;
@@ -357,40 +360,22 @@ async function handleCode(form,resend=false){
  try{
   if(resend||form.elements.code.disabled){
    let hint='Отправили SMS на '+data.phone+'.';
-   if(phpStore)await callApi('sms',{phone:data.phone,purpose});
-   else{
-    const code=String(100000+Math.floor(Math.random()*900000));
-    demoChallenge={purpose,phone:data.phone,code,expires:Date.now()+300000};
-    hint='Тестовый код — '+code+'.';
-   }
+   await callApi('sms',{phone:data.phone,purpose});
    showCodeStep(form,hint);
    return;
-  }
-  if(!phpStore){
-   if(!demoChallenge||demoChallenge.expires<Date.now()||['phone','code'].some(k=>demoChallenge[k]!==data[k])||demoChallenge.purpose!==purpose)throw Error('Неверный или просроченный код.');
-   demoChallenge=null;
   }
   if(purpose==='quick'){
    if(!cart.length)return;
    await placeOrder(form,{quick:true,code:data.code,contact:{phone:data.phone},items:cart.map(i=>({...i})),total:total()});
    return;
   }
-  if(phpStore)setBuyer((await callApi('buyer',{purpose,...data})).buyer);
-  else{
-   if(purpose==='register'){
-    if(demoBuyers.has(data.phone))throw Error('Номер уже зарегистрирован. Выберите «Вход».');
-    delete data.code;
-    demoBuyers.set(data.phone,data);
-   }
-   if(!demoBuyers.has(data.phone))throw Error('Профиль не найден. Зарегистрируйтесь.');
-   setBuyer(demoBuyers.get(data.phone));
-  }
+  setBuyer((await callApi('buyer',{purpose,...data})).buyer);
   if(cart.length)location.hash='checkout';else renderRoute();
  }catch(error){feedback.textContent=error.message;}
  finally{button.disabled=false;}
 }
 function fullCheckout(){
- return '<form id="checkout-form"><div class="checkout-form-sections"><fieldset class="form-section"><legend><span>1</span>Контактные данные</legend>'+(buyer?'Данные из вашего профиля': '<div class="fields">'+inputField('name','text','Ваше имя','user','autocomplete="name" maxlength="80" required')+inputField('phone','tel','+375 (__) ___-__-__','phone','autocomplete="tel" maxlength="30" required')+inputField('email','email','E-mail для подтверждения заказа','mail','autocomplete="email" maxlength="160" required','full')+'</div>')+'</fieldset><fieldset class="form-section"><legend><span>2</span>Доставка</legend>'+choices('method',shipmentOptions)+'<div id="address-slot">'+addressFields()+'</div>'+'</fieldset><fieldset class="form-section"><legend><span>3</span>Оплата</legend>'+choices('payment',paymentOptions)+cashNotice+'</fieldset></div><div class="submit-line"><button class="pill" type="submit">Оформить заказ '+icon('arrow')+'</button><small class="local-note">'+icon('lock')+(phpStore?'Оплата при подтверждении':'Локальный заказ без списания')+'</small></div><p id="checkout-feedback" class="feedback" aria-live="polite"></p></form>';
+ return '<form id="checkout-form"><div class="checkout-form-sections"><fieldset class="form-section"><legend><span>1</span>Контактные данные</legend>'+(buyer?'Данные из вашего профиля': '<div class="fields">'+inputField('name','text','Ваше имя','user','autocomplete="name" maxlength="80" required')+inputField('phone','tel','+375 (__) ___-__-__','phone','autocomplete="tel" maxlength="30" required')+inputField('email','email','E-mail для подтверждения заказа','mail','autocomplete="email" maxlength="160" required','full')+'</div>')+'</fieldset><fieldset class="form-section"><legend><span>2</span>Доставка</legend>'+choices('method',shipmentOptions)+'<div id="address-slot">'+addressFields()+'</div>'+'</fieldset><fieldset class="form-section"><legend><span>3</span>Оплата</legend>'+choices('payment',paymentOptions)+cashNotice+'</fieldset></div><div class="submit-line"><button class="pill" type="submit">Оформить заказ '+icon('arrow')+'</button><small class="local-note">'+icon('lock')+'Оплата при подтверждении'+'</small></div><p id="checkout-feedback" class="feedback" aria-live="polite"></p></form>';
 }
 function checkout(){
  if(!cart.length)return emptyCart(true);
@@ -400,7 +385,7 @@ function getOrders(){const rows=readLocal('orders',[]);return Array.isArray(rows
 function success(id){
  const order=getOrders().find(o=>o.id===id);
  if(!order)return '<section class="wrap empty-state"><h1>Заказ не найден</h1><a class="pill" href="#home">На главную</a></section>';
- return '<section class="wrap success-page">'+icon('check')+'<p class="smallcaps">DANIKO · Premium coffee club</p><h1>Заказ сохранён</h1><p>Заказ № '+escapeText(order.id)+' '+(order.accepted?'принят. Мы свяжемся с вами для подтверждения.':(order.volatile?'доступен в этом сеансе.':'сохранён в этом браузере.')+' Это локальное оформление. Оплата и отправка заявки магазину не выполняются.')+'</p><div class="receipt">'+order.items.map(i=>'<p><span>'+escapeText(i.name||catalog[i.id]?.name||i.id)+' · '+i.weight+' г × '+i.qty+'</span><b>'+money((i.unit??(catalog[i.id]?price(i.id,i.weight):0))*i.qty)+'</b></p>').join('')+(order.discount?'<p><span>Скидка '+escapeText(order.rate)+'%</span><b>−'+money(order.discount)+'</b></p>':'')+'<p><span>Доставка</span><span>'+escapeText(order.shipping)+'</span></p><strong><span>Итого'+(order.shipping==='Бесплатно'?'':' за кофе')+'</span><span>'+money(order.total)+'</span></strong></div><a class="pill" href="#catalog">Вернуться в каталог</a></section>';
+ return '<section class="wrap success-page">'+icon('check')+'<p class="smallcaps">DANIKO · Premium coffee club</p><h1>Заказ сохранён</h1><p>Заказ № '+escapeText(order.id)+' '+' принят. Мы свяжемся с вами для подтверждения.'+'</p><div class="receipt">'+order.items.map(i=>'<p><span>'+escapeText(i.name||catalog[i.id]?.name||i.id)+' · '+i.weight+' г × '+i.qty+'</span><b>'+money((i.unit??(catalog[i.id]?price(i.id,i.weight):0))*i.qty)+'</b></p>').join('')+(order.discount?'<p><span>Скидка '+escapeText(order.rate)+'%</span><b>−'+money(order.discount)+'</b></p>':'')+'<p><span>Доставка</span><span>'+escapeText(order.shipping)+'</span></p><strong><span>Итого'+(order.shipping==='Бесплатно'?'':' за кофе')+'</span><span>'+money(order.total)+'</span></strong></div><a class="pill" href="#catalog">Вернуться в каталог</a></section>';
 }
 function cartPanelContent(){
  if(!cart.length)return emptyCart();
@@ -420,13 +405,7 @@ const contactDetails = '<dl class="contact-details">'+
  '<div><dt>E-mail</dt><dd><a href="mailto:Mail@DaniKo.pro">Mail@DaniKo.pro</a></dd></div></dl>';
 function offerContent(){
  if(approvedOffer)return '<div class="offer-copy">'+lines(approvedOffer)+'</div>';
- if(phpStore)return '<p>Текст оферты пока не опубликован. Уточнить условия заказа можно по телефону <a href="tel:+375293865777">+375 29 386-57-77</a>.</p>';
- return '<p class="demo-info">Черновик для согласования. Действующая оферта пока не опубликована.</p>'+
-  '<div class="info-lines"><div><b>1. Товары и цены</b><small>DANIKO предлагает кофе в зёрнах. Вес, количество упаковок и стоимость кофе в белорусских рублях указаны в корзине.</small></div>'+
-  '<div><b>2. Оформление</b><small>Покупатель оставляет заявку по телефону с кодом из SMS или заполняет форму заказа. Зарегистрированные покупатели могут использовать данные из личного кабинета.</small></div>'+
-  '<div><b>3. Получение заказа</b><small>Доступны самовывоз, доставка курьером и отправка почтой. Срок, стоимость доставки и итоговую сумму согласуем при подтверждении заказа.</small></div>'+
-  '<div><b>4. Оплата</b><small>Банковской картой или переводом. При доставке наличные не принимаем.</small></div>'+
-  '<div><b>5. Контакты DANIKO</b><small>УНП 193678044<br>г. Минск, ул. Аэродромная, 125, пом. 10б<br>+375 29 386-57-77<br>Mail@DaniKo.pro</small></div></div>';
+ return '<p>Текст оферты пока не опубликован. Уточнить условия заказа можно по телефону <a href="tel:+375293865777">+375 29 386-57-77</a>.</p>';
 }
 function dialogContent(mode) {
  if(mode==='loyalty')return ['Накопительная скидка','<p>Скидка действует только в интернет-магазине DANIKO.</p><div class="info-lines">'+
@@ -436,13 +415,13 @@ function dialogContent(mode) {
   '<a href="#account" class="pill">'+(buyer?'В личный кабинет':'Войти или зарегистрироваться')+'</a>'];
  if(mode==='offer')return ['Договор оферты',offerContent()];
  if(mode==='cart')return ['Корзина',cartPanelContent()];
- if(mode==='guide')return ['Как оформить заказ',demoNote+'<div class="info-lines"><div><b>1. Выберите кофе</b><small>Укажите вес и количество пачек, добавьте кофе в корзину и нажмите «К оформлению».</small></div>'+
+ if(mode==='guide')return ['Как оформить заказ',smsNote()+'<div class="info-lines"><div><b>1. Выберите кофе</b><small>Укажите вес и количество пачек, добавьте кофе в корзину и нажмите «К оформлению».</small></div>'+
   '<div><b>2. Оформите заказ по телефону</b><small>Регистрация не нужна. Введите номер, получите код из SMS и нажмите «Подтвердить заказ». Мы перезвоним, чтобы согласовать детали.</small></div>'+
   '<div><b>Или используйте личный кабинет</b><small><a class="text-button" href="#account">Войдите или зарегистрируйтесь</a> как физическое или юридическое лицо. Подтвердите телефон, выберите доставку и способ оплаты, затем нажмите «Оформить заказ». Без SMS можно оформить заказ через «Заполнить данные».</small></div>'+
   '<div><b>3. Согласуйте получение и оплату</b><small>Мы уточним срок, стоимость доставки и итоговую сумму. Оплатить можно картой или переводом.</small></div></div>'+cashNotice+'<a class="pill" href="'+(cart.length?'#checkout':'#catalog')+'">'+(cart.length?'К оформлению':'Выбрать кофе')+'</a>'];
  if(mode==='delivery')return ['Доставка и оплата',cashNotice+'<div class="info-lines"><div><b>Курьер или почта</b><small>Укажите полный адрес, для почты добавьте индекс. Стоимость и сроки уточним при подтверждении заказа.</small></div><div><b>Самовывоз</b><small>Адрес и время согласуем по телефону.</small></div><div><b>Безналичная оплата</b><small>Банковская карта или перевод по номеру. Детали сообщим при подтверждении.</small></div></div><button class="pill" data-panel="guide">Как оформить заказ</button>'];
  if(mode==='about')return ['О нас',aboutStory+'<p>Мы отбираем зелёное зерно, обжариваем его небольшими партиями и сразу охлаждаем. Затем герметично упаковываем кофе, чтобы сохранить аромат.</p><a class="pill" href="#catalog">Познакомиться с купажами</a>'];
- return ['Контакты',contactDetails+'<form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>'+(phpStore?'':'<p class="small-note">В локальной версии обращение сохраняется в этом браузере.</p>')+'<button class="pill" type="submit">'+(phpStore?'Отправить обращение':'Сохранить обращение')+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
+ return ['Контакты',contactDetails+'<form class="message-box" id="contact-form"><label>Ваш e-mail<input class="plain-input" name="reply" autocomplete="email" type="email" required maxlength="160"></label><label>Сообщение<textarea name="message" required maxlength="1200"></textarea></label>' + '<button class="pill" type="submit">'+'Отправить обращение'+'</button><p class="feedback" id="contact-feedback" aria-live="polite"></p></form>'];
 }
 function openPanel(mode){
  const [title,body]=dialogContent(mode);
@@ -539,7 +518,7 @@ document.addEventListener('click',e=>{
   handleCode(form,true);return;
  }
  if(button.hasAttribute('data-signout')){
-  (phpStore?callApi('signout',{}):Promise.resolve()).then(()=>{setBuyer(null);renderRoute();}).catch(error=>toast(error.message));return;
+  callApi('signout',{}).then(()=>{setBuyer(null);renderRoute();}).catch(error=>toast(error.message));return;
  }
  if(d.panel){openPanel(d.panel);return;}
  if(button.hasAttribute('data-close')){closePanel();return;}
@@ -602,7 +581,7 @@ document.addEventListener('submit',async e=>{
   const data=new FormData(f);
   const email=String(data.get('reply')).trim(),message=String(data.get('message')).trim();
   const feedback=$('#contact-feedback'), button=f.querySelector('button[type="submit"],button:not([type])');
-  if(phpStore) {
+  {
    button.disabled=true;
    feedback.textContent='Отправляем…';
    try {
@@ -612,10 +591,6 @@ document.addEventListener('submit',async e=>{
    } catch(error) {
     feedback.textContent=error.message||'Не удалось отправить обращение. Повторите попытку.';
    } finally {button.disabled=false;}
-  } else {
-   const messages=readLocal('messages',[]);
-   const persisted=saveLocal('messages',[...(Array.isArray(messages)?messages:[]),{reply:email,message,date:new Date().toISOString()}]);
-   f.reset();feedback.textContent=persisted?'Обращение сохранено в этом браузере.':'Обращение сохранено на время этого сеанса.';
   }
   return;
  }
@@ -633,7 +608,7 @@ document.addEventListener('submit',async e=>{
 async function placeOrder(f,payload){
  const order={date:new Date().toISOString(),rate:discountRate(),discount:discount(),total:payload.total,shipping:payload.quick?'При подтверждении':shipping(),
   items:payload.items.map(i=>({...i,name:catalog[i.id].name,unit:price(i.id,i.weight)}))};
- if(phpStore) {
+ {
   const button=f.querySelector('button[type="submit"]'),feedback=f.querySelector('.feedback');
   button.disabled=true;
   feedback.textContent='Отправляем заказ…';
@@ -645,13 +620,8 @@ async function placeOrder(f,payload){
    feedback.textContent=error.message||'Не удалось отправить заказ. Повторите попытку.';
    return;
   } finally {button.disabled=false;}
- } else {
-  if(buyer&&payload.registered){
-   buyer.spent=(buyer.spent||0)+subtotal();
-   buyer.rate=Math.max(buyer.rate||0,subtotal()>=40000?10:Math.min(10,Math.floor(buyer.spent/5000)));
-  }
-  order.id='DK-'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
  }
+ if(buyer&&payload.registered)buyer.orders=[{...order,createdAt:order.date,paid:false},...buyer.orders].slice(0,20);
  const orders=[...getOrders(),order];if(!saveLocal('orders',orders)){order.volatile=true;localCache.set('orders',orders);}
  cart=[];updateCart();setBuyer(buyer);location.hash='order/'+order.id;
 }

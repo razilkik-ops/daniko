@@ -1,0 +1,15 @@
+  <header id="site-header">
+    <div class="wrap site-bar">
+      <a class="brand header-brand" href="#home" aria-label="DANIKO — главная"><img src="assets/daniko-lockup.svg" width="144" height="108" alt=""></a>
+      <nav class="primary-nav" aria-label="Основное меню"><%- include('navigation') %></nav>
+      <div class="utilities">
+        <button class="icon-btn basket" type="button" data-panel="cart" aria-controls="panel" aria-haspopup="dialog" aria-label="Корзина, товаров: 0"><%- icons.bag %><span class="badge">0</span></button>
+        <button class="icon-btn menu-btn" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Открыть меню"><%- icons.menu %><%- icons.close %></button>
+      </div>
+    </div>
+    <div id="mobile-menu" class="mobile-menu" inert>
+      <div class="mobile-menu-clip">
+        <nav class="wrap mobile-nav" aria-label="Основное меню"><%- include('navigation') %></nav>
+      </div>
+    </div>
+  </header>

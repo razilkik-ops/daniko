@@ -1065,3 +1065,8 @@ dialog{width:min(540px,calc(100% - 30px));max-height:88dvh;overflow:auto;backgro
  .checkout-heading .guide-link {font-size:clamp(12px,3.55vw,15px)}
  .guide-link + .guide-link {margin-left:14px}
 }
+.loyalty-card {padding:clamp(18px,2.1vw,32px);border:1px solid var(--line);border-radius:19px;margin:18px 0;background:var(--cream)}
+.loyalty-card h2 {font-size:clamp(19px,1.55vw,24px)}
+.loyalty-card p {font-size:clamp(14px,1.1vw,17px);margin-top:9px;line-height:1.55}
+.loyalty-card .text-button {font-size:15px;margin:14px 0 0}
+.summary-line.discount {color:#55306d;font-weight:600;display:flex;justify-content:space-between}

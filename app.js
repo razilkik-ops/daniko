@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = selector => document.querySelector(selector);
-const assets = name => 'assets/' + name;
+const assets = name => 'assets/' + name + (['oro.webp','strong.webp'].includes(name) ? '?v=white-1213' : '');
 const phpStore = document.querySelector('meta[name="daniko-mode"]')?.content === 'php';
 let catalog = Object.create(null);
 let slides = [];
@@ -14,7 +14,6 @@ const processSteps = [
 ];
 const perks = [['gem','Премиальное зерно','Отборные арабика и робуста'],['map','Сделано в Беларуси','Собственная обжарка и контроль качества'],['truck','Удобная доставка','По всей Беларуси в краткие сроки'],['cup','Свежая обжарка','Обжариваем регулярно небольшими партиями']];
 const brewing = [['espresso','Эспрессо'],['moka','Гейзерная кофеварка'],['filter','Фильтр'],['press','Френч-пресс'],['cezve','Турка']];
-const nav = [['home','Главная'],['catalog','Каталог'],['about','О нас'],['process','Процесс обжарки'],['delivery','Доставка и оплата'],['contacts','Контакты']];
 const shipmentOptions = [['courier','truck','Доставка<br>курьером','1–3 дня'],['pickup','box','Самовывоз','Сегодня'],['post','pin','Почта Беларуси','2–5 дней']];
 const paymentOptions = [['card','card','Банковская<br>карта'],['transfer','transfer','Перевод<br>по номеру'],['cod','box','Наложенный<br>платёж']];
 const localCache = new Map();
@@ -69,7 +68,7 @@ async function callApi(action, body) {
 async function startStore() {
  try {
   const state = globalThis.DANIKO_DEFAULTS || (phpStore ? await callApi('store') :
-   await fetch('catalog.json',{cache:'no-cache'}).then(response=>{
+   await fetch('catalog.json?v=daniko-1213',{cache:'no-cache'}).then(response=>{
     if(!response.ok) throw new Error('Каталог недоступен.');
     return response.json();
    }));
@@ -84,21 +83,20 @@ async function startStore() {
  }
 }
 const belarusIcon = () => photo('belarus-map','icon belarus-map');
-function headerBrand() {
-  return '<a class="brand header-brand" href="#home" aria-label="DANIKO — главная"><img src="'+assets('daniko-lockup.svg')+'" width="144" height="108" alt=""></a>';
-}
-function navLink(id,text,active='') {
-  const cls='navlink'+(active===id?' active':'');
-  if(['delivery','contacts'].includes(id)) return '<button class="'+cls+'" data-panel="'+id+'">'+text+'</button>';
-  return '<a href="#'+id+'" class="'+cls+'"'+(id===active?' aria-current="page"':'')+'>'+text+'</a>';
+function updateBadge(){
+  const basket=$('.basket');
+  basket.setAttribute('aria-label','Корзина, товаров: '+count());
+  basket.querySelector('.badge').textContent=count();
 }
 function header(active) {
-  const links=nav.map(([id,label])=>navLink(id,label,active)).join('');
-  $('#site-header').innerHTML='<div class="wrap site-bar">'+headerBrand()+
-    '<nav class="primary-nav" aria-label="Основное меню">'+links+'</nav><div class="utilities">'+
-    '<button class="icon-btn basket" type="button" data-panel="cart" aria-controls="panel" aria-haspopup="dialog" aria-label="Корзина, товаров: '+count()+'">'+icon('bag')+'<span class="badge">'+count()+'</span></button>'+
-    '<button class="icon-btn menu-btn" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Открыть меню">'+icon('menu')+icon('close')+'</button></div></div>'+
-    '<div id="mobile-menu" class="mobile-menu" inert><div class="mobile-menu-clip"><nav class="wrap mobile-nav" aria-label="Основное меню">'+links+'</nav></div></div>';
+  document.querySelectorAll('#site-header a.navlink').forEach(link=>{
+    const current=link.hash==='#'+active;
+    link.classList.toggle('active',current);
+    if(current)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+  setMobileMenu(false);
+  updateBadge();
 }
 function setMobileMenu(open){
   const button=$('.menu-btn');
@@ -127,6 +125,9 @@ function heroCopy(item){
   return (item.eyebrow?'<p class="eyebrow">'+escapeText(item.eyebrow)+'</p>':'')+
     '<h1'+(originalTitle?' class="original-hero-title"':'')+'>'+heading+'</h1>'+
     description+
+    (item.target.startsWith('coffee/') ? '<div class="hero-story">'+
+      '<p><strong>DANIKO</strong> — бренд нашей семейной мануфактуры по обжарке кофе. Мы создали его <time datetime="2022-05-22">22 мая 2022 года</time>.</p>'+
+      '<p>Кофейные зёрна от влюблённых в кофе — для истинных любителей кофейных напитков!</p></div>' : '')+
     '<a class="pill" href="#'+escapeText(item.target)+'">'+escapeText(item.label)+' '+icon('arrow')+'</a>';
 }
 function heroPhotos(item){
@@ -293,6 +294,7 @@ const contactDetails = '<dl class="contact-details">'+
  '<a href="https://wa.me/375293865777">WhatsApp</a> '+
  '<a href="https://t.me/+375293865777">Telegram</a> '+
  '<span>MAX (по номеру телефона)</span></dd></div>'+
+ '<div><dt>Instagram</dt><dd>'+$('.foot .instagram').outerHTML+'</dd></div>'+
  '<div><dt>Адрес</dt><dd>Республика Беларусь, г. Минск, ул. Аэродромная, 125, пом. 10б</dd></div>'+
  '<div><dt>E-mail</dt><dd><a href="mailto:Mail@DaniKo.pro">Mail@DaniKo.pro</a></dd></div></dl>';
 function dialogContent(mode) {
@@ -353,7 +355,7 @@ function renderRoute(){
 }
 function updateCart(){
  cartVolatile=!saveLocal('cart',cart);
- document.querySelectorAll('.basket').forEach(b=>{b.setAttribute('aria-label','Корзина, товаров: '+count());b.querySelector('.badge').textContent=count();});
+ updateBadge();
  if(activeRoute()==='checkout'){
   if(!cart.length||!$('.summary-card'))main.innerHTML=checkout();
   else $('.summary-card').innerHTML=summary();
